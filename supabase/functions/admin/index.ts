@@ -185,6 +185,17 @@
 //                       (billing admin_premium_setup: Stripe-producten, -prijzen en Customer Portal; echt alleen met confirm: true)
 //   premium_test        {token, user_id, on} -> {ok, test_users}  ("Test met mijn account"; RPC bingr_admin_premium_test)
 //   premium_mailing     {token} -> {nl:{subject, body, button}, en:{…}, url}  (concept voor bestaande gratis accounts; niet versturen)
+//   ---- Build 201: verplichte update (appupdate.ts / appupdate_test.ts; docs/ACCOUNT.md in iptv-ios-appletv, app_settings.app_update) ----
+//   app_update          {token} -> {apple:{enabled, min_build, url}, android:{…}, defaults:{apple, android} (standaardlinks),
+//                       latest:{apple, android} (nieuwste bekende build uit release_channels; apple alleen live; null = onbekend)}
+//                       | 503 app_update_not_configured zolang de server de RPC nog niet heeft
+//   app_update_set      {token, group: apple|android, enabled, min_build (0..100000; bij enabled >= 1), url? (https of leeg), confirm?}
+//                       -> {ok, …zelfde als app_update}  (aanzetten uit -> aan: 409 {error:"confirm_required", confirm:["enable_update"]}
+//                       zonder confirm:true; RPC bingr_admin_app_update_set; in admin_audit group, enabled, min_build en of er een url is)
+//   app_update_old_push {token, group, below_build (1..100000), count_only?, confirm?} -> sjabloon "Oude builds": pushmelding (nl + en) naar
+//                       apparaten met een build < below_build, link = ingestelde url of de App Store / APK. count_only -> {devices, by_platform,
+//                       template}; versturen vraagt confirm:true (409 confirm_required) en gaat als push_send (zelfde limiet en voortgang
+//                       via push_progress). Alleen apparaten met systeem-push (iOS, iPadOS, macOS, Android); tvOS en Android TV niet.
 //   ---- Build 200: accounts zonder plan (noplan.ts / noplan_test.ts; docs/ACCOUNT.md in iptv-ios-appletv, tabel no_plan_notices) ----
 //   no_plan_overview    {token} -> {deletion_enabled, dry_run, counts:{waiting_mail1, mail1_sent, mail2_sent, deletable, deleted},
 //                       hours:{mail1, mail2, delete}, recent:[{stage: mail1|mail2|deleted, at}]}  (RPC bingr_admin_no_plan_overview;
@@ -306,6 +317,7 @@ import { blockMail, deletedMail, type Mail, unblockMail } from "./mails.ts";
 import { accountLang, banDuration, cleanReason, confirmMatches, parseUntil } from "./blocks.ts";
 import { cleanName } from "./names.ts";
 import { cleanSetDeletion as noPlanCleanSet, confirmNeeded as noPlanConfirmNeeded, NOPLAN_CALLS, overviewView as noPlanView } from "./noplan.ts";
+import { APPUPDATE_CALLS, cleanOldPush, cleanSet as appUpdateCleanSet, confirmNeeded as appUpdateConfirm, oldBuildsTemplate, overviewView as appUpdateView } from "./appupdate.ts";
 import { accessFilter, accessTotals, accessView } from "./access.ts";
 import { releasesInput, releasesView } from "./releases.ts";
 import { serversFromRow } from "./servers.ts";
@@ -676,6 +688,16 @@ async function unsubscribe(t: unknown): Promise<boolean> {
 // ---- pushmeldingen: doorgeven aan de functie `push` (iptv-ios-appletv) met PUSH_ADMIN_SECRET, zoals support ----
 // Nooit het geheim, tokens of serverantwoorden met gebruikersgegevens loggen; push.ts haalt account-id's uit de antwoorden.
 const PUSH_MAX = 20, PUSH_WINDOW = 3600;
+
+// build 201: instelling van de verplichte update (RPC) met de nieuwste bekende builds (release_channels)
+async function appUpdateOverview(): Promise<{ view: ReturnType<typeof appUpdateView> } | { error: string; status?: number }> {
+  const { data, error } = await admin.rpc(APPUPDATE_CALLS.rpc.get);
+  if (error?.code === "PGRST202") return { error: "app_update_not_configured", status: 503 };
+  if (error) throw new Error(error.message);
+  const { data: rel } = await admin.from("app_settings").select("value").eq("key", "release_channels").maybeSingle();
+  return { view: appUpdateView(data, rel?.value) };
+}
+
 const errCode = (v: unknown) => (typeof v === "string" && /^[a-z0-9_]{1,40}$/.test(v) ? v : "server_error");
 async function pushCall(action: string, payload: Record<string, unknown>): Promise<{ status: number; out: Record<string, unknown> }> {
   if (!env("PUSH_ADMIN_SECRET")) return { status: 503, out: { error: "push_not_configured" } };
@@ -787,7 +809,10 @@ async function countDevices(target: PushTarget) {
     return { devices: Object.values(by).reduce((a, b) => a + b, 0), by_platform: by, accounts: reached.size };
   }
   for (const p of plats) {
-    const { count, error } = await admin.from("push_devices").select("user_id", { count: "exact", head: true }).eq("platform", p);
+    let q = admin.from("push_devices").select("user_id", { count: "exact", head: true }).eq("platform", p);
+    // build 201: alleen oudere builds (onbekende build telt als 0), zoals bingr_push_enqueue p_below_build
+    if ("platforms" in target && target.below_build) q = q.or(`app_build.lt.${target.below_build},app_build.is.null`);
+    const { count, error } = await q;
     if (error) { console.error("admin", "push_count", error.message); return null; }
     by[p] = count ?? 0;
   }
@@ -1571,6 +1596,46 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       const { data: outRaw, error: oe } = await admin.rpc(NOPLAN_CALLS.rpc.overview, { p_recent: 20 });
       if (oe) throw new Error(oe.message);
       return json({ ok: true, ...noPlanView(outRaw) });
+    }
+    // ---- build 201: verplichte update (appupdate.ts; docs/ACCOUNT.md in iptv-ios-appletv): per groep apple/android ----
+    case "app_update": {
+      const o = await appUpdateOverview();
+      if ("error" in o) return json({ error: o.error }, o.status ?? 503);
+      return json(o.view);
+    }
+    case "app_update_set": {
+      const r = appUpdateCleanSet(body);
+      if (!r.ok) return json({ error: r.error }, 400);
+      const cur = await appUpdateOverview();
+      if ("error" in cur) return json({ error: cur.error }, cur.status ?? 503);
+      const need = appUpdateConfirm(cur.view[r.group].enabled, r.enabled);
+      if (need.length && body.confirm !== true) return json({ error: "confirm_required", confirm: need }, 409);
+      const { error: we } = await admin.rpc(APPUPDATE_CALLS.rpc.set, { p_group: r.group, p_enabled: r.enabled, p_min_build: r.min_build, p_url: r.url });
+      if (we?.code === "PGRST202") return json({ error: "app_update_not_configured" }, 503);
+      if (we?.code === "22023") return json({ error: "bad_request" }, 400);
+      if (we) throw new Error(we.message);
+      await audit("app_update_set", ip, null, { group: r.group, enabled: r.enabled, min_build: r.min_build, url: r.url !== null, confirmed: need.length ? need : undefined });
+      const out = await appUpdateOverview();
+      if ("error" in out) throw new Error(out.error);
+      return json({ ok: true, ...out.view });
+    }
+    case "app_update_old_push": {
+      // sjabloon "Oude builds": pushmelding naar apparaten met een build ouder dan N, met de link naar de App Store of de APK
+      const r = cleanOldPush(body);
+      if (!r.ok) return json({ error: r.error }, 400);
+      const cur = await appUpdateOverview();
+      if ("error" in cur) return json({ error: cur.error }, cur.status ?? 503);
+      const input = cleanPushInput(oldBuildsTemplate(r.group, r.below_build, cur.view[r.group].url));
+      if (!input.ok) return json({ error: input.error }, 400);
+      if (r.count_only) return json({ ...((await countDevices(input.value.target)) ?? { devices: null }), template: { title_nl: input.value.title_nl, body_nl: input.value.body_nl, url: input.value.url } });
+      if (body.confirm !== true) return json({ error: "confirm_required", confirm: ["send_push"] }, 409);
+      if (!(await rateOk(`admin-push:${ip}`, PUSH_MAX, PUSH_WINDOW))) return json({ error: "rate_limited", retry_after: PUSH_WINDOW }, 429);
+      const { title_nl, body_nl, title_en, body_en, url, target } = input.value;
+      const { status, out } = await pushCall("admin_send", { title_nl, body_nl, ...(title_en ? { title_en, body_en } : {}), ...(url ? { url } : {}), target });
+      if (status !== 200) return json(out, status);
+      await audit("app_update_old_push", ip, null, { ...auditDetail(input.value, out), group: r.group });
+      const p = progressView(out);
+      return json({ message_id: p.message_id, devices: p.devices, queued: p.queued, sent: p.sent, failed: p.failed, invalid: p.invalid, done: p.done, notes: p.notes });
     }
     case "premium_mailing": return json(PREMIUM_MAILING_DRAFT);
     case "lifetime_codes_stats": {

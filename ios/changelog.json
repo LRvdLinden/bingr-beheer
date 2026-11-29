@@ -2,6 +2,14 @@
  "_info": "Interne changelog van de Beheer-app (BingrBeheer). Alleen zichtbaar in de tab Downloads van het beheer; NOOIT in docs/changelog.json van iptv-ios-appletv of op bingr.online. Nieuwste build bovenaan; per punt type new, improved of fixed en de tekst in nl. Geen persoonsgegevens of geheimen. Notities maken: python3 tools/beheer_notes.py <build>.",
  "builds": [
   {
+   "build": 59,
+   "version": "1.0.0",
+   "date": "2026-11-29",
+   "items": [
+    {"type": "new", "nl": "App-update (Instellingen): verplichte update per groep Apple en Android (schakelaar, minimum build met Nieuwste, optionele link; aanzetten vraagt een bevestiging) en een pushmelding naar oude builds met een link naar de App Store of de APK"}
+   ]
+  },
+  {
    "build": 58,
    "version": "1.0.0",
    "date": "2026-11-29",

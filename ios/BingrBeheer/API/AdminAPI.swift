@@ -194,6 +194,10 @@ struct APIError: Error, LocalizedError {
         "bad_discount_pct": "Korting: een heel getal van 1 tot 90.",
         "bad_trial_days": "Proefperiode: een heel getal van 0 tot 90 dagen.",
         // build 181: Bingr Premium
+        "app_update_not_configured": "Nog niet ingericht: de server heeft de regel voor de verplichte update nog niet (workflow Backend in iptv-ios-appletv).",
+        "bad_min_build": "Vul een minimum build in (een heel getal tot 100000).",
+        "min_build_required": "Vul een minimum build van 1 of hoger in om aan te zetten.",
+        "bad_group": "Kies een groep.",
         "no_plan_not_configured": "Nog niet ingericht: de server heeft de regel voor accounts zonder plan nog niet (workflow Backend in iptv-ios-appletv).",
         "bad_enabled": "Ongeldige schakelaar.",
         "premium_not_configured": "Premium is nog niet ingericht op de server (workflow Backend).",

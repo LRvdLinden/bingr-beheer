@@ -67,6 +67,9 @@
   }
   const ERR = {
     network: "Geen verbinding met de server.", server_error: "Er ging iets mis op de server.", not_found: "Niet gevonden.",
+    app_update_not_configured: "Nog niet ingericht: de server heeft de regel voor de verplichte update nog niet (workflow Backend in iptv-ios-appletv).",
+    bad_min_build: "Vul een minimum build in (een heel getal tot 100000).", min_build_required: "Vul een minimum build van 1 of hoger in om aan te zetten.",
+    no_push_platform: "Dit platform heeft geen systeem-push.", rate_limited: "Te veel berichten achter elkaar. Probeer het later opnieuw.",
     no_plan_not_configured: "Nog niet ingericht: de server heeft de regel voor accounts zonder plan nog niet (workflow Backend in iptv-ios-appletv).",
     server_not_configured: "Nog niet ingericht: draai de workflow Backend in iptv-ios-appletv.", bad_period: "Ongeldige periode.", bad_offset: "Ongeldige periode.",
     too_soon: "Er is net al een reset-mail gestuurd. Probeer het over een minuut opnieuw.", reset_failed: "De reset-mail kon niet worden verstuurd.",
@@ -281,7 +284,7 @@
     document.title = label ? `${label} · Beheer · Bingr` : "Beheer · Bingr";
     document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${name}`));
     try { sessionStorage.setItem(KEY + ".tab", name); } catch { /* */ }
-    if (!loaded[name]) { loaded[name] = true; ({ overview: loadStats, insights: loadInsightsPage, revenue: loadRevenue, lifetime: loadLifetime, premium: loadPremium, noplan: loadNoPlan, users: loadUsers, support: loadTickets, messages: loadPushTab, newsletter: () => { loadNewsletter(); loadMailing(); }, payments: loadPayments, mail: loadMailLog, server: loadServer, status: loadStatus, crashes: loadCrashes, downloads: loadDownloads, settings: loadSettings })[name](); }
+    if (!loaded[name]) { loaded[name] = true; ({ overview: loadStats, insights: loadInsightsPage, revenue: loadRevenue, lifetime: loadLifetime, premium: loadPremium, noplan: loadNoPlan, appupdate: loadAppUpdate, users: loadUsers, support: loadTickets, messages: loadPushTab, newsletter: () => { loadNewsletter(); loadMailing(); }, payments: loadPayments, mail: loadMailLog, server: loadServer, status: loadStatus, crashes: loadCrashes, downloads: loadDownloads, settings: loadSettings })[name](); }
   }
 
   function start() {
@@ -293,7 +296,7 @@
     const deep = /^#support(?:\/(\d+))?$/.exec(location.hash);
     if (deep) tab = "support";
     if (location.hash === "#crashes") tab = "crashes";
-    showTab(["overview", "insights", "revenue", "lifetime", "premium", "noplan", "users", "support", "messages", "newsletter", "payments", "mail", "server", "status", "crashes", "downloads", "settings"].includes(tab) ? tab : "overview");
+    showTab(["overview", "insights", "revenue", "lifetime", "premium", "noplan", "appupdate", "users", "support", "messages", "newsletter", "payments", "mail", "server", "status", "crashes", "downloads", "settings"].includes(tab) ? tab : "overview");
     if (deep && deep[1]) openTicket(Number(deep[1]));
     loadSupportCounts();
     clearInterval(supTimer); supTimer = setInterval(() => { if (token() && !document.hidden) loadSupportCounts(); }, 120000);
@@ -2611,6 +2614,86 @@
     } catch (x) { if (x.code !== "auth") err.textContent = errText(x); }
     finally { box.disabled = false; loadNoPlan(); }
   };
+
+  // ---- build 201: verplichte update (app_update, app_update_set, app_update_old_push) ----
+  // Per groep een schakelaar, een minimum build en een optionele https-link. Alleen in builds met de popup (201 en nieuwer).
+  const AU_GROUPS = [
+    ["apple", "Apple", "iPhone, iPad, Apple TV en Mac", "de App Store"],
+    ["android", "Android", "Telefoons, tablets en Android TV (Google TV, Fire TV)", "de APK-download"],
+  ];
+  let auData = null;
+  function auCard([g, title, hint, dest]) {
+    const s = auData[g], def = auData.defaults[g], latest = auData.latest[g];
+    return `<div class="panel lt-panel" data-au-card="${g}">
+      <h2>${esc(title)} <span class="chip ${s.enabled ? "bad" : ""}">${s.enabled ? "Verplicht aan" : "Uit"}</span></h2>
+      <p class="sub">${esc(hint)}. De knop in de popup opent ${esc(dest)}.</p>
+      <label class="switch"><input data-au="${g}.enabled" type="checkbox" role="switch"${s.enabled ? " checked" : ""}><span class="track"></span><span><b>Verplichte update</b><br><span class="sub">Aan = apps met een lagere build dan het minimum tonen een blokkerende popup.</span></span></label>
+      <div class="rel-fields">
+        <label>Minimum build<input data-au="${g}.min_build" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(s.min_build || "")}" placeholder="bijv. ${esc(latest ?? 201)}"></label>
+        <label>Link (optioneel, https)<input data-au="${g}.url" type="url" maxlength="500" autocomplete="off" value="${esc(s.url || "")}" placeholder="${esc(def)}"></label>
+      </div>
+      <div class="form-btns"><button class="btn small ghost" type="button" data-au-latest="${g}"${latest ? "" : " disabled"}>Nieuwste${latest ? ` (${esc(latest)})` : ""}</button>
+        <button class="btn" type="button" data-au-save="${g}">Opslaan</button></div>
+      <p class="sub">${latest ? `Nieuwste bekende build: ${esc(latest)} (uit de versies bij Downloads${g === "apple" ? ", alleen live in de App Store" : ""}).` : "Nieuwste build onbekend: vul de versies in bij Downloads."}</p>
+      <div class="err" role="alert" data-au-err="${g}"></div>
+      <h3>Oude builds (zonder popup)</h3>
+      <p class="sub">Builds van v&oacute;&oacute;r de popup kunnen niets tonen. Wel te bereiken met een pushmelding: alleen toestellen die pushmeldingen hebben toegestaan${g === "apple" ? " (iPhone, iPad en Mac; niet Apple TV)" : " (niet Android TV)"}.</p>
+      <div class="rel-fields"><label>Builds ouder dan<input data-au="${g}.below" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(s.min_build || latest || "")}" placeholder="bijv. ${esc(latest ?? 201)}"></label></div>
+      <div class="form-btns"><button class="btn small ghost" type="button" data-au-count="${g}">Tel toestellen</button><button class="btn small" type="button" data-au-push="${g}">Stuur bericht</button></div>
+      <p class="sub" data-au-out="${g}"></p>
+    </div>`;
+  }
+  async function loadAppUpdate() {
+    const el = $("auCards");
+    el.innerHTML = '<p class="sub">Laden…</p>';
+    try { auData = await call("app_update"); } catch (e) { if (e.code !== "auth") el.innerHTML = `<p class="err">${esc(errText(e))}</p>`; return; }
+    el.innerHTML = AU_GROUPS.map(auCard).join("");
+    const f = (g, k) => el.querySelector(`[data-au="${g}.${k}"]`);
+    const num = (v) => { const t = String(v).trim(); return /^\d{1,6}$/.test(t) ? Number(t) : NaN; };
+    el.querySelectorAll("[data-au-latest]").forEach((b) => (b.onclick = () => { f(b.dataset.auLatest, "min_build").value = String(auData.latest[b.dataset.auLatest]); }));
+    el.querySelectorAll("[data-au-save]").forEach((b) => (b.onclick = async () => {
+      const g = b.dataset.auSave, err = el.querySelector(`[data-au-err="${g}"]`), name = AU_GROUPS.find((x) => x[0] === g)[1];
+      err.textContent = "";
+      const enabled = f(g, "enabled").checked, raw = String(f(g, "min_build").value).trim(), min = raw === "" ? 0 : num(raw);
+      if (Number.isNaN(min) || min > 100000) { err.textContent = errText({ code: "bad_min_build" }); return; }
+      if (enabled && min < 1) { err.textContent = errText({ code: "min_build_required" }); return; }
+      const latest = auData.latest[g], newlyOn = enabled && !auData[g].enabled;
+      if (newlyOn && !confirm(`Verplichte update voor ${name} AANZETTEN?\n\n• Alle ${name}-apps met build lager dan ${min} (en met de popup erin: build 201 of nieuwer) krijgen een blokkerende popup.\n• De knop opent ${g === "apple" ? "de App Store" : "de APK-download"}.${latest && min > latest ? `\n\nLET OP: ${min} is nieuwer dan de nieuwste bekende build (${latest}). Gebruikers kunnen dan nog niet bijwerken.` : ""}${!latest ? "\n\nLET OP: de nieuwste build is niet bekend; controleer dat build " + min + " echt beschikbaar is." : ""}`)) return;
+      b.disabled = true;
+      try {
+        auData = await call("app_update_set", { group: g, enabled, min_build: min, url: String(f(g, "url").value).trim(), ...(newlyOn ? { confirm: true } : {}) });
+        toast(`${name}: verplichte update ${enabled ? "staat AAN" : "staat uit"}.`);
+        loadAppUpdate();
+      } catch (x) { if (x.code !== "auth") err.textContent = x.code === "bad_request" ? "Ongeldige invoer (controleer minimum en https-link)." : x.code === "bad_url" ? "Vul een geldige https-link in of laat het veld leeg." : errText(x); }
+      finally { b.disabled = false; }
+    }));
+    const oldBody = (g) => ({ group: g, below_build: num(f(g, "below").value) });
+    el.querySelectorAll("[data-au-count]").forEach((b) => (b.onclick = async () => {
+      const g = b.dataset.auCount, out = el.querySelector(`[data-au-out="${g}"]`);
+      if (Number.isNaN(oldBody(g).below_build)) { out.textContent = errText({ code: "bad_min_build" }); return; }
+      b.disabled = true;
+      try {
+        const r = await call("app_update_old_push", { ...oldBody(g), count_only: true });
+        out.textContent = r.devices == null ? "Nog niet te tellen." : `${nf.format(r.devices)} toestel${r.devices === 1 ? "" : "len"} met build lager dan ${oldBody(g).below_build}. Bericht: \u201c${r.template.title_nl}\u201d.`;
+      } catch (x) { if (x.code !== "auth") out.textContent = errText(x); }
+      finally { b.disabled = false; }
+    }));
+    el.querySelectorAll("[data-au-push]").forEach((b) => (b.onclick = async () => {
+      const g = b.dataset.auPush, out = el.querySelector(`[data-au-out="${g}"]`), body = oldBody(g);
+      if (Number.isNaN(body.below_build)) { out.textContent = errText({ code: "bad_min_build" }); return; }
+      b.disabled = true;
+      try {
+        const c = await call("app_update_old_push", { ...body, count_only: true });
+        if (!c.devices) { out.textContent = "Geen toestellen om te bereiken."; return; }
+        if (!confirm(`Pushmelding sturen naar ${nf.format(c.devices)} toestellen met build lager dan ${body.below_build}?\n\n\u201c${c.template.title_nl}\u201d: ${c.template.body_nl}\nLink: ${c.template.url}\n\nVersturen kan niet ongedaan worden gemaakt.`)) return;
+        const r = await call("app_update_old_push", { ...body, confirm: true });
+        out.textContent = `Verstuurd naar ${nf.format(r.devices)} toestellen. Voortgang bij Berichten.`;
+        toast("Pushmelding voor oude builds verstuurd.");
+      } catch (x) { if (x.code !== "auth") out.textContent = errText(x); }
+      finally { b.disabled = false; }
+    }));
+  }
+  $("auRefresh").onclick = loadAppUpdate;
 
   // aanvulling 1: aankopen zonder account (purchases_unclaimed); per aankoop alleen status, bedrag, datum en aanbieder
   const PROVIDER = { stripe: "Website (Stripe)", apple: "Apple" };
