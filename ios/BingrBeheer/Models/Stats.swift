@@ -31,6 +31,9 @@ struct Stats {
     let blockedUsers: Int?
     /// Abonnementen (nil bij een ouder schema): Gratis, Lifetime en accounts met eigen limieten.
     let planFree: Int?
+    /// build 197: Gratis (oud account, nog gratis) en Geen plan (plan nodig, niets); nil bij een ouder schema.
+    let accessFree: Int?
+    let accessNoPlan: Int?
     let planLifetime: Int?
     let planCustom: Int?
     /// Aankopen via Stripe (build 133; nil bij een ouder schema): betaald, terugbetaald/chargeback en omzet in centen.
@@ -77,6 +80,8 @@ struct Stats {
         optedOut = j["opted_out"].int
         blockedUsers = j["blocked_users"].int
         planFree = j["plan_free"].int
+        accessFree = j["access_free"].int
+        accessNoPlan = j["access_no_plan"].int
         planLifetime = j["plan_lifetime"].int
         planCustom = j["plan_custom"].int
         purchasesPaid = j["purchases_paid"].int

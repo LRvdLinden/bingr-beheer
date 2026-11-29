@@ -1,7 +1,7 @@
 // Build 194 (beheer): wat een account precies heeft (kolom Abonnement bij Gebruikers). De database rekent het uit
 // (bingr_admin_access in iptv-ios-appletv, supabase/schema.sql); hier alleen controleren en nette waarden doorgeven.
 // Een oudere server kent het veld niet: dan "unknown" (de lijst werkt gewoon, het filter geeft een lege lijst).
-export const ACCESS_CODES = ["free", "legacy_lifetime", "lifetime", "gifted_lifetime", "monthly", "half_year", "yearly", "subscription"] as const;
+export const ACCESS_CODES = ["free", "no_plan", "legacy_lifetime", "lifetime", "gifted_lifetime", "monthly", "half_year", "yearly", "subscription"] as const;
 export type AccessCode = typeof ACCESS_CODES[number] | "unknown";
 
 const isCode = (v: unknown): v is typeof ACCESS_CODES[number] => typeof v === "string" && (ACCESS_CODES as readonly string[]).includes(v);
@@ -23,7 +23,7 @@ export function accessView(row: Record<string, unknown> | null | undefined) {
     access_provider: provider,
     access_until: until,
     access_test: r.access_test === true,
-    access_extra: isCode(r.access_extra) && r.access_extra !== "free" ? r.access_extra : null,
+    access_extra: isCode(r.access_extra) && r.access_extra !== "free" && r.access_extra !== "no_plan" ? r.access_extra : null,
   };
 }
 

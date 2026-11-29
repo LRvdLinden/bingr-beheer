@@ -150,10 +150,10 @@
     return `<span class="chip ${life ? "plan-life" : "plan-free"}" title="${esc(life ? `Lifetime${src ? ", " + src : ""}` : "Gratis" + extra)}${isCustom(p) ? " met eigen limieten" : ""}">${PLAN_NAME[life ? "lifetime" : "free"]}${esc(lim)}${life && p.source === "purchase" ? " €" : ""}</span>`;
   }
   // build 194: wat een account precies heeft (access van de server; een oudere server geeft het niet: dan het oude Gratis/Lifetime-label)
-  const ACCESS = { free: ["Gratis", "plan-free"], legacy_lifetime: ["Oude Lifetime", "plan-life"], lifetime: ["Lifetime", "plan-life"],
+  const ACCESS = { free: ["Gratis", "plan-free"], no_plan: ["Geen plan", "plan-none"], legacy_lifetime: ["Oude Lifetime", "plan-life"], lifetime: ["Lifetime", "plan-life"],
     gifted_lifetime: ["Gratis Lifetime gegeven", "plan-gift"], monthly: ["Maand", "plan-sub"], half_year: ["Halfjaar", "plan-sub"],
     yearly: ["Jaar", "plan-sub"], subscription: ["Premium", "plan-sub"] };
-  const ACCESS_HELP = { free: "Gratis", legacy_lifetime: "Lifetime als cadeau bij de invoering van abonnementen (bestaand account)",
+  const ACCESS_HELP = { free: "Oud account met nog gratis toegang", no_plan: "Heeft een plan nodig maar geen Lifetime of abonnement: ziet de betaalmuur, geen toegang", legacy_lifetime: "Lifetime als cadeau bij de invoering van abonnementen (bestaand account)",
     lifetime: "Lifetime, gekocht", gifted_lifetime: "Lifetime gratis gegeven (uit het beheer)", monthly: "Premium per maand", half_year: "Premium per halfjaar",
     yearly: "Premium per jaar", subscription: "Premium-abonnement" };
   const ACC_PROVIDER = { stripe: "Stripe", apple: "Apple" };
@@ -166,7 +166,9 @@
     const title = [ACCESS_HELP[u.access], prov ? `via ${prov}` : "", u.access_trial ? "proefperiode loopt" : "", u.access_test ? "testabonnement (geen echte betaling)" : "",
       u.access_until ? (sub ? `loopt tot ${fmtDateTime(u.access_until)}` : `tot ${fmtDateTime(u.access_until)}`) : "",
       extra ? `daarnaast een lopend abonnement (${ACCESS[u.access_extra][0]})` : ""].filter(Boolean).join(" · ");
-    return `<span class="chip ${a[1]}" title="${esc(title)}">${esc(a[0])}${u.access_trial ? " (proef)" : ""}${u.access_test ? " (test)" : ""}${esc(extra)}${prov && (sub || u.access === "lifetime") ? ` <span class="sub">${esc(prov)}</span>` : ""}</span>`;
+    // build 197: Gratis = oud account; als bekend tot wanneer (korte datum, bijv. "tot 1 dec")
+    const freeUntil = u.access === "free" && u.access_until ? ` (tot ${new Date(u.access_until).toLocaleDateString("nl-NL", { day: "numeric", month: "short" }).replace(".", "")})` : "";
+    return `<span class="chip ${a[1]}" title="${esc(title)}">${esc(a[0])}${esc(freeUntil)}${u.access_trial ? " (proef)" : ""}${u.access_test ? " (test)" : ""}${esc(extra)}${prov && (sub || u.access === "lifetime") ? ` <span class="sub">${esc(prov)}</span>` : ""}</span>`;
   }
   const errText = (e) => ERR[e.code] || ERR.server_error;
 
@@ -312,7 +314,10 @@
     // klikbaar: lijst van wie er nu kijkt (actie streams_now), net als Lifetime de gebruikers toont
     watching_now: { label: "Kijkt nu", v: (s) => s.watching_now, h: () => "streams", cls: () => "live", open: "watching" },
     blocked: { label: "Geblokkeerd", v: (s) => s.blocked_users, h: () => "accounts", cls: (s) => (s.blocked_users ? "blocked" : ""), filter: "blocked" },
-    plan_free: { label: "Gratis", v: (s) => s.plan_free, h: () => "accounts", filter: "free" },
+    plan_free: { label: "Zonder Lifetime", v: (s) => s.plan_free, h: () => "accounts, ook zonder plan", filter: "free" },
+    // build 197: Gratis = oud account dat nog gratis toegang heeft; Geen plan = plan nodig, maar niets (betaalmuur)
+    access_free: { label: "Gratis", v: (s) => s.access_free, h: () => "oud account, nog gratis", filter: "access:free" },
+    access_no_plan: { label: "Geen plan", v: (s) => s.access_no_plan, h: () => "betaalmuur, geen toegang", cls: (s) => (s.access_no_plan ? "noplan" : ""), filter: "access:no_plan" },
     plan_lifetime: { label: "Lifetime", v: (s) => s.plan_lifetime, h: (s) => (s.plan_custom ? `${nf.format(s.plan_custom)} met eigen limieten` : "accounts"), cls: () => "life", filter: "lifetime" },
     plan_custom: { label: "Eigen limieten", v: (s) => s.plan_custom, h: () => "accounts", filter: "custom" },
     opted_out: { label: "Geen berichtenmail", v: (s) => s.opted_out, h: () => "afgemeld" },
@@ -351,7 +356,7 @@
       opts: { source: ["enum", ["30d", "live"], "30d"], platforms: ["list", null, []] } },
     versions: { name: "App-versies", desc: "App-versies in gebruik per platform", sizes: ["m", "l"], size: "l",
       opts: { platforms: ["list", null, []] } },
-    plans: { name: "Abonnementen", desc: "Gratis, Lifetime en accounts met eigen limieten", sizes: ["s", "m", "l"], size: "m",
+    plans: { name: "Abonnementen", desc: "Zonder Lifetime, Lifetime en accounts met eigen limieten", sizes: ["s", "m", "l"], size: "m",
       opts: { plans: ["set", ["free", "lifetime", "custom"], ["free", "lifetime", "custom"]] } },
     support: { name: "Supporttickets", desc: "Tickets per status en wat op een reactie wacht", sizes: ["s", "m", "l"], size: "s",
       opts: { statuses: ["set", SUP_KEYS, ["new", "open", "pending"]], display: ["enum", ["number", "list"], "number"] } },
@@ -377,7 +382,7 @@
     period: ["Periode", { hour: "Uur (per 5 minuten)", day: "Dag (per uur)", week: "Week (per dag)", month: "Maand (per dag)", year: "Jaar (per maand)", "24h": "Laatste 24 uur", "7d": "Laatste 7 dagen", "30d": "Laatste 30 dagen" }],
     source: ["Periode", { "30d": "Gezien in de laatste 30 dagen", live: "Nu actief (laatste 15 minuten)" }],
     platforms: ["Platforms", null],
-    plans: ["Abonnementen", { free: "Gratis", lifetime: "Lifetime", custom: "Eigen limieten" }],
+    plans: ["Abonnementen", { free: "Zonder Lifetime", lifetime: "Lifetime", custom: "Eigen limieten" }],
     statuses: ["Statussen", { new: "Nieuw", open: "In behandeling", pending: "Wacht op klant", resolved: "Opgelost", closed: "Gesloten" }],
     count: ["Aantal", { 3: "3 meldingen", 5: "5 meldingen" }],
     push_platforms: ["Platforms", PUSH_PF_NAME],
@@ -394,7 +399,7 @@
     ["active_today", "metric", "s", { metric: "active_today" }], ["active_30d", "metric", "s", { metric: "active_30d" }],
     ["devices", "metric", "s", { metric: "devices" }], ["watching", "metric", "s", { metric: "watching_now" }],
     ["support", "support", "s", {}], ["blocked", "metric", "s", { metric: "blocked" }],
-    ["plan_free", "metric", "s", { metric: "plan_free" }], ["plan_lifetime", "metric", "s", { metric: "plan_lifetime" }],
+    ["plan_free", "metric", "s", { metric: "plan_free" }], ["access_free", "metric", "s", { metric: "access_free" }], ["access_no_plan", "metric", "s", { metric: "access_no_plan" }], ["plan_lifetime", "metric", "s", { metric: "plan_lifetime" }],
     ["purchases", "metric", "s", { metric: "purchases_paid" }], ["revenue", "metric", "s", { metric: "revenue_cents" }],
     ["signups_rejected", "metric", "s", { metric: "signups_rejected" }], ["unconfirmed_deleted", "metric", "s", { metric: "unconfirmed_deleted" }],
     ["status", "status", "m", {}],
@@ -623,7 +628,7 @@
       }
       case "plans": {
         if (s.plan_lifetime == null) { body.innerHTML = fail("Niet beschikbaar (ouder databaseschema)."); break; }
-        const P = { free: ["Gratis", s.plan_free], lifetime: ["Lifetime", s.plan_lifetime], custom: ["Eigen limieten", s.plan_custom] };
+        const P = { free: ["Zonder Lifetime", s.plan_free], lifetime: ["Lifetime", s.plan_lifetime], custom: ["Eigen limieten", s.plan_custom] };
         if (w.size === "s") {
           const [first, ...rest] = o.plans;
           body.innerHTML = tile(`${title} · ${P[first][0]}`, nf.format(P[first][1] ?? 0), esc(rest.map((k) => `${nf.format(P[k][1] ?? 0)} ${P[k][0]}`).join(" · ") || "accounts"), first === "lifetime" ? "life" : "");
@@ -1914,7 +1919,7 @@
       <td data-l="Apparaten">${nf.format(u.device_count || 0)} ${(u.platforms || []).map((p) => `<span class="chip">${esc(pname(p))}</span>`).join("")}</td>
       <td data-l="Profielen">${nf.format(u.profile_count || 0)}</td>
       <td data-l="Versies">${(u.app_versions || []).map((v) => `<span class="chip">${esc(v)}</span>`).join("") || '<span class="sub">—</span>'}</td>
-    </tr>`).join("") || `<tr><td colspan="8" class="empty">${({ blocked: "Geen geblokkeerde accounts.", free: "Geen Gratis-accounts gevonden.", lifetime: "Geen Lifetime-accounts gevonden.", custom: "Geen accounts met eigen limieten.", sandbox: r.sandbox_total == null ? "De server kent het filter Sandbox nog niet." : "Geen accounts met toegang via de sandbox." })[userFilter] || (userFilter.startsWith("country:") ? "Geen accounts uit dit land." : userFilter.startsWith("access:") ? (r.access_totals == null ? "De server kent dit filter nog niet." : "Geen accounts met dit abonnement.") : "Geen accounts gevonden.")}</td></tr>`;
+    </tr>`).join("") || `<tr><td colspan="8" class="empty">${({ blocked: "Geen geblokkeerde accounts.", free: "Geen accounts zonder Lifetime gevonden.", lifetime: "Geen Lifetime-accounts gevonden.", custom: "Geen accounts met eigen limieten.", sandbox: r.sandbox_total == null ? "De server kent het filter Sandbox nog niet." : "Geen accounts met toegang via de sandbox." })[userFilter] || (userFilter.startsWith("country:") ? "Geen accounts uit dit land." : userFilter.startsWith("access:") ? (r.access_totals == null ? "De server kent dit filter nog niet." : "Geen accounts met dit abonnement.") : "Geen accounts gevonden.")}</td></tr>`;
     $("userRows").querySelectorAll("tr[data-id]").forEach((tr) => {
       tr.onclick = () => openUser(tr.dataset.id);
       tr.onkeydown = (e) => { if (e.key === "Enter") openUser(tr.dataset.id); };
@@ -1925,7 +1930,9 @@
   }
 
   function renderUserFilters() {
-    const f = [["", "Alle accounts", null], ["free", "Gratis", freeTotal], ["lifetime", "Lifetime", lifetimeTotal], ["custom", "Eigen limieten", null], ["sandbox", "Sandbox", sandboxTotal], ["blocked", "Geblokkeerd", blockedTotal]];
+    // build 197: met de splitsing van de server (access_totals kent no_plan) Geen plan en Gratis apart; zonder: het oude Gratis
+    const split = accessTotals && "no_plan" in accessTotals;
+    const f = [["", "Alle accounts", null], ...(split ? [["access:no_plan", "Geen plan", accessTotals.no_plan], ["access:free", "Gratis", accessTotals.free || 0], ["free", "Zonder Lifetime", freeTotal]] : [["free", "Gratis", freeTotal]]), ["lifetime", "Lifetime", lifetimeTotal], ["custom", "Eigen limieten", null], ["sandbox", "Sandbox", sandboxTotal], ["blocked", "Geblokkeerd", blockedTotal]];
     $("userFilters").innerHTML = f.map(([k, l, n]) => `<button type="button" data-f="${k}" class="${k === userFilter ? "on" : ""}" aria-pressed="${k === userFilter}">${esc(l)}${n != null ? ` <span class="n">${nf.format(n)}</span>` : ""}</button>`).join("");
     $("userFilters").querySelectorAll("button").forEach((b) => (b.onclick = () => { userFilter = b.dataset.f; page = 0; loadUsers(); }));
     renderAccessFilter();
@@ -1936,7 +1943,7 @@
     const sel = $("userAccess"), cur = userFilter.startsWith("access:") ? userFilter.slice(7) : "", t = accessTotals || {};
     const subN = ["monthly", "half_year", "yearly", "subscription"].reduce((n, k) => n + (t[k] || 0), 0);
     const cnt = (n) => (accessTotals ? ` (${nf.format(n)})` : "");
-    const opts = [["", "Alle abonnementen"], ["free", `Gratis${cnt(t.free || 0)}`], ["legacy_lifetime", `Oude Lifetime${cnt(t.legacy_lifetime || 0)}`],
+    const opts = [["", "Alle abonnementen"], ...("no_plan" in t ? [["no_plan", `Geen plan${cnt(t.no_plan || 0)}`]] : []), ["free", `Gratis${"no_plan" in t ? " (oud account)" : ""}${cnt(t.free || 0)}`], ["legacy_lifetime", `Oude Lifetime${cnt(t.legacy_lifetime || 0)}`],
       ["lifetime", `Lifetime (gekocht)${cnt(t.lifetime || 0)}`], ["gifted_lifetime", `Gratis Lifetime gegeven${cnt(t.gifted_lifetime || 0)}`],
       ["subscription", `Alle Premium-abonnementen${cnt(subN)}`], ["monthly", `Maand${cnt(t.monthly || 0)}`], ["half_year", `Halfjaar${cnt(t.half_year || 0)}`],
       ["yearly", `Jaar${cnt(t.yearly || 0)}`]];
