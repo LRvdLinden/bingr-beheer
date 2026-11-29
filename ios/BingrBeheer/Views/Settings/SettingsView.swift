@@ -97,6 +97,17 @@ struct SettingsView: View {
                 Text("Accounts zonder plan: mail 1 na 24 uur, mail 2 na 40 uur, verwijderen na 48 uur. Aantallen, de schakelaar Verwijderen na 48 uur (standaard uit) en de recente verzendingen.")
             }
 
+            // build 59: verplichte update (per groep Apple en Android) en het bericht aan oude builds
+            Section {
+                NavigationLink {
+                    AppUpdateView()
+                } label: {
+                    Label("App-update", systemImage: "arrow.down.app")
+                }
+            } footer: {
+                Text("Verplichte update: apps met een lagere build dan het minimum krijgen een blokkerende popup. Per groep Apple en Android aan te zetten; werkt alleen in builds met de popup (201 en nieuwer). Oude builds bereik je met een pushmelding.")
+            }
+
             // build 167: Bingr wordt alleen Lifetime (instellingen, kortingscodes en de mail)
             Section {
                 NavigationLink {

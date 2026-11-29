@@ -17,7 +17,7 @@ export const ACCOUNTS_MAX = 500;
 /** Ruim onder de 4 KB van APNs/FCM/Web Push (titel + tekst van één taal, in bytes, plus data). */
 export const PAYLOAD_TEXT_MAX_BYTES = 2400;
 
-export type PushTarget = { all: true } | { accounts: string[] } | { platforms: PushPlatform[] };
+export type PushTarget = { all: true } | { accounts: string[] } | { platforms: PushPlatform[]; below_build?: number };
 export type PushInput = {
   title_nl: string; body_nl: string; title_en: string | null; body_en: string | null; url: string | null; target: PushTarget;
 };
@@ -72,6 +72,9 @@ export function cleanTarget(v: unknown): { ok: true; value: PushTarget } | { ok:
   if (!isObj(v)) return { ok: false, error: "bad_target" };
   const t = v as J;
   const keys = Object.keys(t).filter((k) => t[k] !== undefined && t[k] !== null && t[k] !== false);
+  // build 201: bij platforms mag `below_build` (alleen apparaten met een oudere build) erbij: het sjabloon "Oude builds"
+  const below = t.below_build;
+  if (keys.length === 2 && keys.includes("platforms") && keys.includes("below_build")) keys.splice(keys.indexOf("below_build"), 1);
   if (keys.length !== 1) return { ok: false, error: "bad_target" };
   if (keys[0] === "all") return t.all === true ? { ok: true, value: { all: true } } : { ok: false, error: "bad_target" };
   if (keys[0] === "accounts") {
@@ -92,7 +95,12 @@ export function cleanTarget(v: unknown): { ok: true; value: PushTarget } | { ok:
       if (!out.includes(p as PushPlatform)) out.push(p as PushPlatform);
     }
     // vaste volgorde (zelfde verzoek = zelfde doelgroep in het logboek)
-    return { ok: true, value: { platforms: PUSH_PLATFORMS.filter((p) => out.includes(p)) } };
+    const platforms = PUSH_PLATFORMS.filter((p) => out.includes(p));
+    if (below !== undefined && below !== null) {
+      if (typeof below !== "number" || !Number.isInteger(below) || below < 1 || below > 100000) return { ok: false, error: "bad_target" };
+      return { ok: true, value: { platforms, below_build: below } };
+    }
+    return { ok: true, value: { platforms } };
   }
   return { ok: false, error: "bad_target" };
 }
@@ -124,14 +132,16 @@ export function pageInput(v: unknown): number {
 }
 
 /** Soort doelgroep zonder wie (voor logboek en geschiedenis): nooit account-id's. */
-export type TargetSummary = { type: "all" } | { type: "accounts"; count: number } | { type: "platforms"; platforms: string[] } | { type: "unknown" };
+export type TargetSummary = { type: "all" } | { type: "accounts"; count: number } | { type: "platforms"; platforms: string[]; below_build?: number } | { type: "unknown" };
 export function summarizeTarget(v: unknown): TargetSummary {
   const t = obj(v);
   if (t.all === true || t.type === "all") return { type: "all" };
   if (Array.isArray(t.accounts)) return { type: "accounts", count: t.accounts.length };
   if (t.type === "accounts") return { type: "accounts", count: nat(t.count) ?? nat(t.accounts_count) ?? 0 };
   if (Array.isArray(t.platforms)) {
-    return { type: "platforms", platforms: t.platforms.filter((p): p is string => typeof p === "string" && /^[a-z]{2,12}$/.test(p)).slice(0, 10) };
+    const platforms = t.platforms.filter((p): p is string => typeof p === "string" && /^[a-z]{2,12}$/.test(p)).slice(0, 10);
+    const bb = t.below_build;
+    return typeof bb === "number" && Number.isInteger(bb) && bb > 0 ? { type: "platforms", platforms, below_build: bb } : { type: "platforms", platforms };
   }
   return { type: "unknown" };
 }

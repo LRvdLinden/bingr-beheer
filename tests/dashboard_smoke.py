@@ -270,8 +270,35 @@ def noplan_answer(req):
                  "recent": [{"stage": "mail2", "at": "2026-12-02T10:00:00Z"}, {"stage": "mail1", "at": "2026-12-01T10:00:00Z"}]}
 
 
+APPUPDATE = {"apple": {"enabled": False, "min_build": 0, "url": None}, "android": {"enabled": False, "min_build": 0, "url": None}, "sets": [], "pushes": []}
+
+
+def appupdate_answer(req):
+    """app_update / app_update_set / app_update_old_push (appupdate.ts): verzonnen instellingen en aantallen."""
+    a = req.get("action")
+    view = lambda: {"ok": True, "apple": APPUPDATE["apple"], "android": APPUPDATE["android"],
+                    "defaults": {"apple": "https://apps.apple.com/nl/app/bingr/id6821401598", "android": "https://bingr.online/apk"},
+                    "latest": {"apple": 200, "android": 201}}
+    if a == "app_update_set":
+        g = req.get("group")
+        if req.get("enabled") is True and not APPUPDATE[g]["enabled"] and req.get("confirm") is not True:
+            return 409, {"error": "confirm_required", "confirm": ["enable_update"]}
+        APPUPDATE[g] = {"enabled": req.get("enabled"), "min_build": req.get("min_build"), "url": req.get("url") or None}
+        APPUPDATE["sets"].append((g, req.get("enabled"), req.get("min_build")))
+    if a == "app_update_old_push":
+        if req.get("count_only"):
+            return 200, {"devices": 7, "by_platform": {"android": 7}, "template": {"title_nl": "Werk Bingr bij", "body_nl": "Tik om bij te werken.", "url": "https://bingr.online/apk"}}
+        if req.get("confirm") is not True:
+            return 409, {"error": "confirm_required", "confirm": ["send_push"]}
+        APPUPDATE["pushes"].append((req.get("group"), req.get("below_build")))
+        return 200, {"message_id": 1, "devices": 7, "queued": 7, "sent": 0, "failed": 0, "invalid": 0, "done": False, "notes": []}
+    return 200, view()
+
+
 def answer(req):
     a = req.get("action")
+    if str(a).startswith("app_update"):
+        return appupdate_answer(req)
     if str(a).startswith("no_plan_"):
         return noplan_answer(req)
     if a == "payments_check":
@@ -773,6 +800,52 @@ def noplan_smoke(b, base, errors, calls):
     return steps
 
 
+def appupdate_smoke(b, base, errors, calls):
+    """Tab App-update: standaard uit, Nieuwste vult het minimum, aanzetten alleen na bevestiging, oude builds met bevestiging."""
+    page = b.new_page(viewport={"width": 1280, "height": 900})
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
+    dialogs = []
+    page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+    page.route("**/functions/v1/admin", lambda r: route_to(r, calls))
+    page.add_init_script("""
+      const exp = new Date(Date.now() + 3600e3).toISOString();
+      sessionStorage.setItem('bingrAdmin', JSON.stringify({ token: 'smoke', expires_at: exp }));
+      sessionStorage.setItem('bingrAdmin.tab', 'appupdate');
+    """)
+    steps = 0
+    def check(cond, msg):
+        nonlocal steps
+        if cond:
+            steps += 1
+        else:
+            errors.append(f"app-update: {msg}")
+    page.goto(base + "#appupdate")
+    page.wait_for_selector("#tab-appupdate:not(.hidden) [data-au-card='android']", timeout=10000)
+    check(not page.is_checked("[data-au='android.enabled']"), "standaard uit")
+    check("Uit" in page.inner_text("[data-au-card='apple'] h2"), "chip uit")
+    page.click("[data-au-latest='android']")
+    check(page.input_value("[data-au='android.min_build']") == "201", "Nieuwste vult 201")
+    page.click("[data-au='android.enabled'] + .track")
+    page.click("[data-au-save='android']")
+    page.wait_for_function("() => document.querySelector(\"[data-au-card='android'] h2\")?.textContent.includes('Verplicht aan')", timeout=10000)
+    check(any("AANZETTEN" in d for d in dialogs), f"bevestiging bij aanzetten: {dialogs}")
+    check(APPUPDATE["sets"] == [("android", True, 201)], f"opgeslagen: {APPUPDATE['sets']}")
+    check(not APPUPDATE["apple"]["enabled"], "apple blijft uit")
+    page.fill("[data-au='android.below']", "150")
+    page.click("[data-au-count='android']")
+    page.wait_for_function("() => document.querySelector(\"[data-au-out='android']\")?.textContent.includes('7 toestellen')", timeout=10000)
+    n = len(dialogs)
+    page.click("[data-au-push='android']")
+    page.wait_for_function("() => document.querySelector(\"[data-au-out='android']\")?.textContent.includes('Verstuurd')", timeout=10000)
+    check(len(dialogs) == n + 1 and APPUPDATE["pushes"] == [("android", 150)], f"push na bevestiging: {APPUPDATE['pushes']}")
+    page.fill("[data-au='android.min_build']", "x")
+    page.click("[data-au-save='android']")
+    check("heel getal" in page.inner_text("[data-au-err='android']"), "ongeldig minimum meteen afgekeurd")
+    page.close()
+    return steps
+
+
 def route_to(r, calls):
     if r.request.method == "OPTIONS":
         return r.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*"})
@@ -839,6 +912,7 @@ def main():
         mail_steps = mail_smoke(b, base, errors, calls)
         pay_steps = payments_smoke(b, base, errors, calls)
         np_steps = noplan_smoke(b, base, errors, calls)
+        au_steps = appupdate_smoke(b, base, errors, calls)
         b.close()
     srv.shutdown()
     n = calls.count("insights")
@@ -853,6 +927,7 @@ def main():
     print(f"Crashes OK: {cr_steps} stappen (lijst, filters, details met stack, opgelost in build N)")
     print(f"Betalingen OK: {pay_steps} stappen (uitslag, afwijkingen, tegels, ontbrekende betaling, dagen, meldingen, opnieuw controleren)")
     print(f"Zonder plan OK: {np_steps} stappen (aantallen, standaard uit, aanzetten met bevestiging, uitzetten)")
+    print(f"App-update OK: {au_steps} stappen (standaard uit, nieuwste, aanzetten met bevestiging, oude builds met bevestiging)")
     print(f"Verzonden OK: {mail_steps} stappen (lijst, teller, bronfilter, filter mislukt, zoeken)")
     print(f"Eigen mailing OK: {ml_steps} stappen (doelgroep, waarschuwing, voorbeeld, testmail, versturen, voortgang, annuleren)")
 
