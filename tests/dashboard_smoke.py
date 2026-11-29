@@ -254,8 +254,26 @@ def users_answer(req):
                  "page": 0, "page_size": 25, "items": items}
 
 
+NOPLAN = {"on": False, "sets": []}
+
+
+def noplan_answer(req):
+    """no_plan_overview / no_plan_set_deletion (noplan.ts): verzonnen aantallen, geen adressen of id's."""
+    if req.get("action") == "no_plan_set_deletion":
+        if req.get("enabled") is True and req.get("confirm") is not True:
+            return 409, {"error": "confirm_required", "confirm": ["enable_deletion"]}
+        NOPLAN["sets"].append(req.get("enabled"))
+        NOPLAN["on"] = req.get("enabled") is True
+    return 200, {"ok": True, "deletion_enabled": NOPLAN["on"], "dry_run": not NOPLAN["on"],
+                 "counts": {"waiting_mail1": 5, "mail1_sent": 4, "mail2_sent": 3, "deletable": 2, "deleted": 1 if NOPLAN["on"] else 0},
+                 "hours": {"mail1": 24, "mail2": 40, "delete": 48},
+                 "recent": [{"stage": "mail2", "at": "2026-12-02T10:00:00Z"}, {"stage": "mail1", "at": "2026-12-01T10:00:00Z"}]}
+
+
 def answer(req):
     a = req.get("action")
+    if str(a).startswith("no_plan_"):
+        return noplan_answer(req)
     if a == "payments_check":
         return payments_answer(req)
     if a == "users":
@@ -717,6 +735,44 @@ def payments_smoke(b, base, errors, calls):
     return steps
 
 
+def noplan_smoke(b, base, errors, calls):
+    """Tab Zonder plan: aantallen, standaard uit (dry-run), aanzetten alleen na bevestiging, uitzetten zonder."""
+    page = b.new_page(viewport={"width": 1280, "height": 900})
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
+    dialogs = []
+    page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+    page.route("**/functions/v1/admin", lambda r: route_to(r, calls))
+    page.add_init_script("""
+      const exp = new Date(Date.now() + 3600e3).toISOString();
+      sessionStorage.setItem('bingrAdmin', JSON.stringify({ token: 'smoke', expires_at: exp }));
+      sessionStorage.setItem('bingrAdmin.tab', 'noplan');
+    """)
+    steps = 0
+    def check(cond, msg):
+        nonlocal steps
+        if cond:
+            steps += 1
+        else:
+            errors.append(f"zonder plan: {msg}")
+    page.goto(base + "#noplan")
+    page.wait_for_selector("#tab-noplan:not(.hidden) #npStats .kpi", timeout=10000)
+    check(page.eval_on_selector_all("#npStats .kpi", "els => els.length") == 5, "5 tegels")
+    check("dry-run" in page.inner_text("#npState"), f"standaard uit: {page.inner_text('#npState')!r}")
+    check(not page.is_checked("#npDelete"), "schakelaar standaard uit")
+    check("Mail 2 verstuurd" in page.inner_text("#npRecent") and "Mail 1 verstuurd" in page.inner_text("#npRecent"), "recent")
+    page.click("#npDelete + .track")
+    wait_text(page, "#npState", "Verwijderen aan")
+    check(any("onomkeerbaar" in d or "niet ongedaan" in d for d in dialogs), f"bevestiging bij aanzetten: {dialogs}")
+    check(NOPLAN["sets"] == [True], f"aangezet: {NOPLAN['sets']}")
+    n = len(dialogs)
+    page.click("#npDelete + .track")
+    wait_text(page, "#npState", "dry-run")
+    check(len(dialogs) == n and NOPLAN["sets"] == [True, False], "uitzetten zonder bevestiging")
+    page.close()
+    return steps
+
+
 def route_to(r, calls):
     if r.request.method == "OPTIONS":
         return r.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*"})
@@ -782,6 +838,7 @@ def main():
         cr_steps = crashes_smoke(b, base, errors, calls)
         mail_steps = mail_smoke(b, base, errors, calls)
         pay_steps = payments_smoke(b, base, errors, calls)
+        np_steps = noplan_smoke(b, base, errors, calls)
         b.close()
     srv.shutdown()
     n = calls.count("insights")
@@ -795,6 +852,7 @@ def main():
     print(f"Omzet OK: {rv_steps} stappen (website en Apple apart, bijgewerkt t/m, reeksen, bijwerken in stukken, commissie en koersen)")
     print(f"Crashes OK: {cr_steps} stappen (lijst, filters, details met stack, opgelost in build N)")
     print(f"Betalingen OK: {pay_steps} stappen (uitslag, afwijkingen, tegels, ontbrekende betaling, dagen, meldingen, opnieuw controleren)")
+    print(f"Zonder plan OK: {np_steps} stappen (aantallen, standaard uit, aanzetten met bevestiging, uitzetten)")
     print(f"Verzonden OK: {mail_steps} stappen (lijst, teller, bronfilter, filter mislukt, zoeken)")
     print(f"Eigen mailing OK: {ml_steps} stappen (doelgroep, waarschuwing, voorbeeld, testmail, versturen, voortgang, annuleren)")
 

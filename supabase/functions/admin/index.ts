@@ -185,6 +185,12 @@
 //                       (billing admin_premium_setup: Stripe-producten, -prijzen en Customer Portal; echt alleen met confirm: true)
 //   premium_test        {token, user_id, on} -> {ok, test_users}  ("Test met mijn account"; RPC bingr_admin_premium_test)
 //   premium_mailing     {token} -> {nl:{subject, body, button}, en:{…}, url}  (concept voor bestaande gratis accounts; niet versturen)
+//   ---- Build 200: accounts zonder plan (noplan.ts / noplan_test.ts; docs/ACCOUNT.md in iptv-ios-appletv, tabel no_plan_notices) ----
+//   no_plan_overview    {token} -> {deletion_enabled, dry_run, counts:{waiting_mail1, mail1_sent, mail2_sent, deletable, deleted},
+//                       hours:{mail1, mail2, delete}, recent:[{stage: mail1|mail2|deleted, at}]}  (RPC bingr_admin_no_plan_overview;
+//                       nooit e-mailadres, naam of account-id) | 503 no_plan_not_configured zolang de server de RPC nog niet heeft
+//   no_plan_set_deletion {token, enabled, confirm?} -> {ok, …overzicht}  (RPC bingr_admin_no_plan_set_deletion; standaard UIT = dry-run;
+//                       aanzetten vraagt confirm: true, anders 409 {error:"confirm_required", confirm:["enable_deletion"]}; in admin_audit)
 //   ---- Omzet: Apple (App Store Connect); apple_revenue.ts, docs/ACCOUNT.md "Omzet: Apple (App Store Connect)" in iptv-ios-appletv ----
 //   revenue             + sources:{web:{period,…,all: Totals}, apple:{period,…,all: Totals + apple_proceeds, refund_proceeds,
 //                       commission_gross, commission_back, linked, unconverted}}, apple:{configured, rows, first_date, last_date,
@@ -299,6 +305,7 @@ import { isMailtestAddress, MAILTEST_HEADER, mailErrorCode, mailtestOk, smtpConf
 import { blockMail, deletedMail, type Mail, unblockMail } from "./mails.ts";
 import { accountLang, banDuration, cleanReason, confirmMatches, parseUntil } from "./blocks.ts";
 import { cleanName } from "./names.ts";
+import { cleanSetDeletion as noPlanCleanSet, confirmNeeded as noPlanConfirmNeeded, NOPLAN_CALLS, overviewView as noPlanView } from "./noplan.ts";
 import { accessFilter, accessTotals, accessView } from "./access.ts";
 import { releasesInput, releasesView } from "./releases.ts";
 import { serversFromRow } from "./servers.ts";
@@ -1539,6 +1546,31 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       if (error) throw new Error(error.message);
       await audit("premium_test", ip, uid, { on: body.on });
       return json({ ok: true, test_users: Array.isArray(data) ? data : [] });
+    }
+    // ---- build 200: accounts zonder plan (noplan.ts): alleen aantallen, stage en tijd; nooit adressen of id's ----
+    case "no_plan_overview": {
+      const { data, error } = await admin.rpc(NOPLAN_CALLS.rpc.overview, { p_recent: 20 });
+      if (error?.code === "PGRST202") return json({ error: "no_plan_not_configured" }, 503);
+      if (error) throw new Error(error.message);
+      return json(noPlanView(data));
+    }
+    case "no_plan_set_deletion": {
+      const r = noPlanCleanSet(body);
+      if (!r.ok) return json({ error: r.error }, 400);
+      const { data: curRaw, error } = await admin.rpc(NOPLAN_CALLS.rpc.overview, { p_recent: 0 });
+      if (error?.code === "PGRST202") return json({ error: "no_plan_not_configured" }, 503);
+      if (error) throw new Error(error.message);
+      const cur = noPlanView(curRaw);
+      if (cur.deletion_enabled === r.enabled) return json({ ok: true, ...cur });
+      const need = noPlanConfirmNeeded(cur.deletion_enabled, r.enabled);
+      if (need.length && body.confirm !== true) return json({ error: "confirm_required", confirm: need }, 409);
+      const { error: we } = await admin.rpc(NOPLAN_CALLS.rpc.setDeletion, { p_enabled: r.enabled });
+      if (we?.code === "PGRST202") return json({ error: "no_plan_not_configured" }, 503);
+      if (we) throw new Error(we.message);
+      await audit("no_plan_set_deletion", ip, null, { enabled: r.enabled, confirmed: need.length ? need : undefined });
+      const { data: outRaw, error: oe } = await admin.rpc(NOPLAN_CALLS.rpc.overview, { p_recent: 20 });
+      if (oe) throw new Error(oe.message);
+      return json({ ok: true, ...noPlanView(outRaw) });
     }
     case "premium_mailing": return json(PREMIUM_MAILING_DRAFT);
     case "lifetime_codes_stats": {

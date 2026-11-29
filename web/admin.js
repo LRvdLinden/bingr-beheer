@@ -67,6 +67,7 @@
   }
   const ERR = {
     network: "Geen verbinding met de server.", server_error: "Er ging iets mis op de server.", not_found: "Niet gevonden.",
+    no_plan_not_configured: "Nog niet ingericht: de server heeft de regel voor accounts zonder plan nog niet (workflow Backend in iptv-ios-appletv).",
     server_not_configured: "Nog niet ingericht: draai de workflow Backend in iptv-ios-appletv.", bad_period: "Ongeldige periode.", bad_offset: "Ongeldige periode.",
     too_soon: "Er is net al een reset-mail gestuurd. Probeer het over een minuut opnieuw.", reset_failed: "De reset-mail kon niet worden verstuurd.",
     confirm_failed: "Het e-mailadres kon niet worden bevestigd.", resend_failed: "De bevestigingsmail kon niet worden verstuurd.",
@@ -280,7 +281,7 @@
     document.title = label ? `${label} · Beheer · Bingr` : "Beheer · Bingr";
     document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${name}`));
     try { sessionStorage.setItem(KEY + ".tab", name); } catch { /* */ }
-    if (!loaded[name]) { loaded[name] = true; ({ overview: loadStats, insights: loadInsightsPage, revenue: loadRevenue, lifetime: loadLifetime, premium: loadPremium, users: loadUsers, support: loadTickets, messages: loadPushTab, newsletter: () => { loadNewsletter(); loadMailing(); }, payments: loadPayments, mail: loadMailLog, server: loadServer, status: loadStatus, crashes: loadCrashes, downloads: loadDownloads, settings: loadSettings })[name](); }
+    if (!loaded[name]) { loaded[name] = true; ({ overview: loadStats, insights: loadInsightsPage, revenue: loadRevenue, lifetime: loadLifetime, premium: loadPremium, noplan: loadNoPlan, users: loadUsers, support: loadTickets, messages: loadPushTab, newsletter: () => { loadNewsletter(); loadMailing(); }, payments: loadPayments, mail: loadMailLog, server: loadServer, status: loadStatus, crashes: loadCrashes, downloads: loadDownloads, settings: loadSettings })[name](); }
   }
 
   function start() {
@@ -292,7 +293,7 @@
     const deep = /^#support(?:\/(\d+))?$/.exec(location.hash);
     if (deep) tab = "support";
     if (location.hash === "#crashes") tab = "crashes";
-    showTab(["overview", "insights", "revenue", "lifetime", "premium", "users", "support", "messages", "newsletter", "payments", "mail", "server", "status", "crashes", "downloads", "settings"].includes(tab) ? tab : "overview");
+    showTab(["overview", "insights", "revenue", "lifetime", "premium", "noplan", "users", "support", "messages", "newsletter", "payments", "mail", "server", "status", "crashes", "downloads", "settings"].includes(tab) ? tab : "overview");
     if (deep && deep[1]) openTicket(Number(deep[1]));
     loadSupportCounts();
     clearInterval(supTimer); supTimer = setInterval(() => { if (token() && !document.hidden) loadSupportCounts(); }, 120000);
@@ -2576,6 +2577,40 @@
   }
   $("pmSetupDry").onclick = () => pmSetup(true);
   $("pmSetup").onclick = () => pmSetup(false);
+
+  // ---- build 200: accounts zonder plan (no_plan_overview, no_plan_set_deletion) ----
+  // Alleen aantallen, stage en tijd; nooit adressen of account-id's. Verwijderen staat standaard uit (dry-run) en aanzetten is onomkeerbaar.
+  const NP_STAGE = { mail1: "Mail 1 verstuurd", mail2: "Mail 2 verstuurd", deleted: "Account verwijderd" };
+  async function loadNoPlan() {
+    const st = $("npState");
+    st.innerHTML = '<p class="sub">Laden…</p>';
+    let r;
+    try { r = await call("no_plan_overview"); } catch (e) { if (e.code !== "auth") st.innerHTML = `<p class="err">${esc(errText(e))}</p>`; return; }
+    const c = r.counts, h = r.hours;
+    st.innerHTML = `<h2>Stand <span class="chip ${r.deletion_enabled ? "bad" : ""}">${r.deletion_enabled ? "Verwijderen aan" : "Verwijderen uit (dry-run)"}</span></h2>
+      <p class="sub">Een account dat een plan nodig heeft maar er geen heeft, krijgt na ${nf.format(h.mail1)} uur mail 1, na ${nf.format(h.mail2)} uur mail 2 en wordt na ${nf.format(h.delete)} uur verwijderd. ${r.deletion_enabled ? "Verwijderen staat AAN: accounts die verwijderklaar zijn worden echt verwijderd." : "Verwijderen staat UIT: de mails gaan wel, maar er wordt niets verwijderd; verwijderklaar telt alleen wie het zou treffen."}</p>`;
+    const tile = (l, n, t) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${esc(nf.format(n))}</div><div class="h">${esc(t)}</div></div>`;
+    $("npStats").innerHTML = tile("Wacht op mail 1", c.waiting_mail1, `nog geen ${h.mail1} uur zonder plan`)
+      + tile("Mail 1 verstuurd", c.mail1_sent, `na ${h.mail1} uur`)
+      + tile("Mail 2 verstuurd", c.mail2_sent, `na ${h.mail2} uur`)
+      + tile("Verwijderklaar", c.deletable, `na ${h.delete} uur${r.deletion_enabled ? "" : " (niet uitgevoerd)"}`)
+      + tile("Verwijderd", c.deleted, "sinds het aanzetten");
+    $("npRecent").innerHTML = r.recent.length ? `<ul class="lt-list">${r.recent.map((x) => `<li>${esc(NP_STAGE[x.stage] || x.stage)} · ${esc(fmtDateTime(x.at))}</li>`).join("")}</ul>` : '<p class="sub">Nog geen verzendingen of verwijderingen.</p>';
+    $("npDelete").checked = r.deletion_enabled;
+    $("npDelete").dataset.cur = r.deletion_enabled ? "1" : "";
+  }
+  $("npRefresh").onclick = loadNoPlan;
+  $("npDelete").onchange = async () => {
+    const box = $("npDelete"), want = box.checked, err = $("npErr");
+    err.textContent = "";
+    if (want && !confirm("Verwijderen na 48 uur AANZETTEN?\n\n• Accounts zonder plan worden na 48 uur echt verwijderd. Dat kan niet ongedaan worden gemaakt.\n• Het geldt ook voor accounts die nu al verwijderklaar zijn.\n\nControleer eerst het aantal Verwijderklaar hierboven.")) { box.checked = false; return; }
+    box.disabled = true;
+    try {
+      await call("no_plan_set_deletion", want ? { enabled: true, confirm: true } : { enabled: false });
+      toast(want ? "Verwijderen na 48 uur staat AAN." : "Verwijderen staat uit (dry-run).");
+    } catch (x) { if (x.code !== "auth") err.textContent = errText(x); }
+    finally { box.disabled = false; loadNoPlan(); }
+  };
 
   // aanvulling 1: aankopen zonder account (purchases_unclaimed); per aankoop alleen status, bedrag, datum en aanbieder
   const PROVIDER = { stripe: "Website (Stripe)", apple: "Apple" };

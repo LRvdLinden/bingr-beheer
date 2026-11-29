@@ -2,6 +2,14 @@
  "_info": "Interne changelog van de Beheer-app (BingrBeheer). Alleen zichtbaar in de tab Downloads van het beheer; NOOIT in docs/changelog.json van iptv-ios-appletv of op bingr.online. Nieuwste build bovenaan; per punt type new, improved of fixed en de tekst in nl. Geen persoonsgegevens of geheimen. Notities maken: python3 tools/beheer_notes.py <build>.",
  "builds": [
   {
+   "build": 58,
+   "version": "1.0.0",
+   "date": "2026-11-29",
+   "items": [
+    {"type": "new", "nl": "Zonder plan (Instellingen): aantallen per stap (wacht op mail 1, mail 1 en 2 verstuurd, verwijderklaar, verwijderd), de schakelaar Verwijderen na 48 uur (standaard uit, met bevestiging bij aanzetten) en de recente verzendingen"}
+   ]
+  },
+  {
    "build": 57,
    "version": "1.0.0",
    "date": "2026-11-29",
