@@ -86,6 +86,17 @@ struct SettingsView: View {
                 Text("Bingr Premium: stand en overzicht (MRR, proeven, opzeggingen, Apple en Stripe), de schakelaars, Stripe-producten aanmaken, testaccounts en de concept-mailing.")
             }
 
+            // build 58: accounts zonder plan (aantallen, Verwijderen na 48 uur, recente verzendingen)
+            Section {
+                NavigationLink {
+                    NoPlanView()
+                } label: {
+                    Label("Zonder plan", systemImage: "clock.badge.exclamationmark")
+                }
+            } footer: {
+                Text("Accounts zonder plan: mail 1 na 24 uur, mail 2 na 40 uur, verwijderen na 48 uur. Aantallen, de schakelaar Verwijderen na 48 uur (standaard uit) en de recente verzendingen.")
+            }
+
             // build 167: Bingr wordt alleen Lifetime (instellingen, kortingscodes en de mail)
             Section {
                 NavigationLink {
