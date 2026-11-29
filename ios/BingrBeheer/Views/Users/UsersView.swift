@@ -73,17 +73,32 @@ struct UsersView: View {
         }
     }
 
-    private static let filters: [Option] = [
-        .init("", "Alle accounts"), .init("free", "Gratis"), .init("lifetime", "Lifetime"), .init("custom", "Eigen limieten"), .init("sandbox", "Sandbox"), .init("blocked", "Geblokkeerd"),
-    ]
+    /// Met de splitsing van de server (access_totals kent no_plan): Geen plan en Gratis (oud account) apart; `free` is dan "Zonder Lifetime".
+    private var filters: [Option] {
+        var f: [Option] = [.init("", "Alle accounts")]
+        if accessTotals?["no_plan"] != nil {
+            f.append(.init("access:no_plan", "Geen plan"))
+            f.append(.init("access:free", "Gratis"))
+            f.append(.init("free", "Zonder Lifetime"))
+        } else {
+            f.append(.init("free", "Gratis"))
+        }
+        f.append(.init("lifetime", "Lifetime"))
+        f.append(.init("custom", "Eigen limieten"))
+        f.append(.init("sandbox", "Sandbox"))
+        f.append(.init("blocked", "Geblokkeerd"))
+        return f
+    }
     private static let emptyText = [
-        "blocked": "Geen geblokkeerde accounts.", "free": "Geen Gratis-accounts gevonden.", "lifetime": "Geen Lifetime-accounts gevonden.",
+        "blocked": "Geen geblokkeerde accounts.", "free": "Geen accounts zonder Lifetime gevonden.", "lifetime": "Geen Lifetime-accounts gevonden.",
         "custom": "Geen accounts met eigen limieten.", "sandbox": "Geen accounts met toegang via de sandbox.",
     ]
 
     private func count(_ key: String) -> Int? {
         switch key {
         case "blocked": return blockedTotal
+        case "access:no_plan": return accessTotals?["no_plan"]
+        case "access:free": return accessTotals?["free"] ?? 0
         case "free": return freeTotal
         case "lifetime": return lifetimeTotal
         case "sandbox": return sandboxTotal
@@ -105,7 +120,7 @@ struct UsersView: View {
     }
 
     private static let accessChoices: [(key: String, label: String)] = [
-        ("free", "Gratis"), ("legacy_lifetime", "Oude Lifetime"), ("lifetime", "Lifetime (gekocht)"), ("gifted_lifetime", "Gratis Lifetime gegeven"),
+        ("no_plan", "Geen plan"), ("free", "Gratis (oud account)"), ("legacy_lifetime", "Oude Lifetime"), ("lifetime", "Lifetime (gekocht)"), ("gifted_lifetime", "Gratis Lifetime gegeven"),
         ("subscription", "Alle Premium-abonnementen"), ("monthly", "Maand"), ("half_year", "Halfjaar"), ("yearly", "Jaar"),
     ]
 
@@ -167,7 +182,7 @@ struct UsersView: View {
 
     private var filterButtons: some View {
         HStack(spacing: 8) {
-            ForEach(Self.filters, id: \.key) { f in
+            ForEach(filters, id: \.key) { f in
                 let key = f.key, label = f.label
                 let on = session.usersFilter == key
                 Button {
@@ -300,7 +315,7 @@ struct AccessChip: View {
 
     var body: some View {
         if let code = access.code {
-            let color: Color = access.isSubscription ? Color(hex: 0x8BE3A5) : code == "gifted_lifetime" ? Color(hex: 0x9CC3FF)
+            let color: Color = access.isSubscription ? Color(hex: 0x8BE3A5) : code == "gifted_lifetime" ? Color(hex: 0x9CC3FF) : code == "no_plan" ? Color(hex: 0xFFB27A)
                 : access.isLifetime ? Color(hex: 0xFFD54A) : Color.textSecondary
             HStack(spacing: 4) {
                 Text(access.text)

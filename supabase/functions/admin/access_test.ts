@@ -5,6 +5,7 @@ Deno.test("filter: alleen bekende codes", () => {
   assertEquals(accessFilter("access:monthly"), "access:monthly");
   assertEquals(accessFilter("access:subscription"), "access:subscription");
   assertEquals(accessFilter("access:half_year"), "access:half_year");
+  assertEquals(accessFilter("access:no_plan"), "access:no_plan");
   assertEquals(accessFilter("access:weekly"), null);
   assertEquals(accessFilter("access:"), null);
   assertEquals(accessFilter("lifetime"), null);
@@ -32,4 +33,11 @@ Deno.test("totalen: alleen bekende soorten met geldige aantallen", () => {
   assertEquals(accessTotals(undefined), null);
   assertEquals(accessTotals([1]), null);
   assertEquals(accessTotals({}), {});
+});
+
+Deno.test("no_plan: eigen soort, nooit access_extra", () => {
+  assertEquals(accessView({ access: "no_plan" }).access, "no_plan");
+  assertEquals(accessView({ access: "free", access_until: "2026-12-01T00:01:00+01:00" }).access_until, "2026-12-01T00:01:00+01:00");
+  assertEquals(accessView({ access: "lifetime", access_extra: "no_plan" }).access_extra, null);
+  assertEquals(accessTotals({ free: 3, no_plan: 35 }), { free: 3, no_plan: 35 });
 });

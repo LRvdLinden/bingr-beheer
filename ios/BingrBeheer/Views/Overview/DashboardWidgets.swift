@@ -82,7 +82,7 @@ enum DashText {
         }
     }
 
-    static let planNames = ["free": "Gratis", "lifetime": "Lifetime", "custom": "Eigen limieten"]
+    static let planNames = ["free": "Zonder Lifetime", "lifetime": "Lifetime", "custom": "Eigen limieten"]
 }
 
 // MARK: raster
@@ -225,6 +225,8 @@ struct DashWidgetCard: View {
         case .watchingNow: return s.watchingNow
         case .blocked: return s.blockedUsers
         case .planFree: return s.planFree
+        case .accessFree: return s.accessFree
+        case .accessNoPlan: return s.accessNoPlan
         case .planLifetime: return s.planLifetime
         case .planCustom: return s.planCustom
         case .optedOut: return s.optedOut
@@ -313,6 +315,8 @@ struct DashWidgetCard: View {
                 case .devices: return "gekoppeld"
                 case .watchingNow: return "streams"
                 case .planLifetime: return (s?.planCustom ?? 0) > 0 ? "\(Fmt.num(s?.planCustom)) met eigen limieten" : "accounts"
+                case .accessFree: return "oud account, nog gratis"
+                case .accessNoPlan: return "betaalmuur, geen toegang"
                 case .optedOut: return "afgemeld"
                 case .purchases: return (s?.purchasesRefunded ?? 0) > 0 ? "\(Fmt.num(s?.purchasesRefunded)) terugbetaald" : "Lifetime gekocht"
                 case .revenue: return "betaald, zonder terugbetalingen"
@@ -326,7 +330,7 @@ struct DashWidgetCard: View {
                 }
             }()
             let color: Color = m == .watchingNow ? .ok : m == .planLifetime ? Color(hex: 0xFFD54A)
-                : (m == .blocked && v > 0) ? Color(hex: 0xFF8A8F) : .white
+                : (m == .blocked && v > 0) ? Color(hex: 0xFF8A8F) : (m == .accessNoPlan && v > 0) ? Color(hex: 0xFFB27A) : .white
             tile(title, m == .revenue ? Fmt.euro(v) : Fmt.num(v), hint, valueColor: color)
         } else {
             tile(title, "—", "niet beschikbaar")

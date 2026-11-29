@@ -103,7 +103,7 @@ enum DashWidgetType: String, Codable, CaseIterable, Identifiable {
 /// Getallen voor de widget Kengetal (velden van `stats`).
 enum DashMetric: String, CaseIterable, Identifiable {
     case usersTotal = "users_total", usersNew7d = "users_new_7d", activeToday = "active_today", active30d = "active_30d"
-    case devices, watchingNow = "watching_now", blocked, planFree = "plan_free", planLifetime = "plan_lifetime"
+    case devices, watchingNow = "watching_now", blocked, planFree = "plan_free", accessFree = "access_free", accessNoPlan = "access_no_plan", planLifetime = "plan_lifetime"
     case planCustom = "plan_custom", optedOut = "opted_out"
     case purchases = "purchases_paid", revenue = "revenue_cents"
     /// build 134: registratiebescherming (stats.signup_guard)
@@ -120,7 +120,9 @@ enum DashMetric: String, CaseIterable, Identifiable {
         case .devices: return "Apparaten"
         case .watchingNow: return "Kijkt nu"
         case .blocked: return "Geblokkeerd"
-        case .planFree: return "Gratis"
+        case .planFree: return "Zonder Lifetime"
+        case .accessFree: return "Gratis"
+        case .accessNoPlan: return "Geen plan"
         case .planLifetime: return "Lifetime"
         case .planCustom: return "Eigen limieten"
         case .optedOut: return "Geen berichtenmail"
@@ -136,6 +138,8 @@ enum DashMetric: String, CaseIterable, Identifiable {
         switch self {
         case .blocked: return "blocked"
         case .planFree: return "free"
+        case .accessFree: return "access:free"
+        case .accessNoPlan: return "access:no_plan"
         case .planLifetime: return "lifetime"
         case .planCustom: return "custom"
         default: return nil
@@ -400,7 +404,7 @@ struct DashLayout: Codable, Equatable {
             metric("users", .usersTotal), metric("new_7d", .usersNew7d), metric("active_today", .activeToday),
             metric("active_30d", .active30d), metric("devices", .devices), metric("watching", .watchingNow),
             DashWidget(id: "support", type: .support, size: .s), metric("blocked", .blocked),
-            metric("plan_free", .planFree), metric("plan_lifetime", .planLifetime),
+            metric("plan_free", .planFree), metric("access_free", .accessFree), metric("access_no_plan", .accessNoPlan), metric("plan_lifetime", .planLifetime),
             metric("signups_rejected", .signupsRejected), metric("unconfirmed_deleted", .unconfirmedDeleted),
             DashWidget(id: "status", type: .status, size: .m),
             chart("chart_new", .accounts, .d30), chart("chart_streams", .streams, .d7), chart("chart_push", .push, .d30),

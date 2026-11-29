@@ -496,6 +496,7 @@ table.users tr.is-blocked td.em{color:#ffb3b6}
 /* abonnementen: chip in de lijst, tegels, sectie in de lade en upgrade-link */
 .chip.plan-free{background:#ffffff0f;color:#bdbdbd}
 .chip.plan-life{background:#f5c5181f;border-color:#f5c51840;color:#ffd54a}
+.chip.plan-none{background:#ff8a3d1f;border-color:#ff8a3d55;color:#ffb27a}
 .chip.plan-gift{background:#2f7cf61f;border-color:#2f7cf640;color:#9cc3ff}
 .chip.plan-sub{background:#3fcf6a1a;border-color:#3fcf6a40;color:#8be3a5}
 .kpi.plan.life .v{color:#ffd54a}
@@ -586,6 +587,7 @@ table.users tr.is-blocked td.em{color:#ffb3b6}
 .w.tile.alert .h{color:#ff8a8f}
 .w.tile.live{border-color:#46d36940}.w.tile.live .v{color:var(--ok)}
 .w.tile.blocked{border-color:#ff3b4659}.w.tile.blocked .v{color:#ff8a8f}
+.w.tile.noplan{border-color:#ff8a3d55}.w.tile.noplan .v{color:#ffb27a}
 .w.tile.life .v{color:#ffd54a}
 .w.clickable:hover{border-color:#ffffff40;transform:translateY(-1px)}
 .w.alert:not(.tile){border-color:#e5091466}

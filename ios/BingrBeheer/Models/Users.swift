@@ -23,10 +23,10 @@ struct AccountAccess: Hashable {
     /// Lopend abonnement naast een Lifetime (`access_extra`).
     let extra: String?
 
-    static let known = ["free", "legacy_lifetime", "lifetime", "gifted_lifetime", "monthly", "half_year", "yearly", "subscription"]
-    static let names = ["free": "Gratis", "legacy_lifetime": "Oude Lifetime", "lifetime": "Lifetime", "gifted_lifetime": "Gratis Lifetime gegeven",
+    static let known = ["free", "no_plan", "legacy_lifetime", "lifetime", "gifted_lifetime", "monthly", "half_year", "yearly", "subscription"]
+    static let names = ["free": "Gratis", "no_plan": "Geen plan", "legacy_lifetime": "Oude Lifetime", "lifetime": "Lifetime", "gifted_lifetime": "Gratis Lifetime gegeven",
                         "monthly": "Maand", "half_year": "Halfjaar", "yearly": "Jaar", "subscription": "Premium"]
-    static let help = ["free": "Gratis", "legacy_lifetime": "Lifetime als cadeau bij de invoering van abonnementen (bestaand account)",
+    static let help = ["free": "Oud account met nog gratis toegang", "no_plan": "Heeft een plan nodig maar geen Lifetime of abonnement: ziet de betaalmuur, geen toegang", "legacy_lifetime": "Lifetime als cadeau bij de invoering van abonnementen (bestaand account)",
                        "lifetime": "Lifetime, gekocht", "gifted_lifetime": "Lifetime gratis gegeven (uit het beheer)", "monthly": "Premium per maand",
                        "half_year": "Premium per halfjaar", "yearly": "Premium per jaar", "subscription": "Premium-abonnement"]
 
@@ -37,7 +37,7 @@ struct AccountAccess: Hashable {
         provider = j["access_provider"].text.flatMap { ["stripe", "apple"].contains($0) ? $0 : nil }
         until = j["access_until"].date
         test = j["access_test"].bool ?? false
-        extra = j["access_extra"].text.flatMap { AccountAccess.known.contains($0) && $0 != "free" ? $0 : nil }
+        extra = j["access_extra"].text.flatMap { AccountAccess.known.contains($0) && $0 != "free" && $0 != "no_plan" ? $0 : nil }
     }
 
     var isKnown: Bool { code != nil }
@@ -48,6 +48,8 @@ struct AccountAccess: Hashable {
     var text: String {
         guard let code, let name = AccountAccess.names[code] else { return "" }
         var t = name
+        // Gratis = oud account; als bekend tot wanneer ("Gratis (tot 1 dec)")
+        if code == "free", let until { t += " (tot \(until.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nl_NL"))).replacingOccurrences(of: ".", with: "")))" }
         if trial { t += " (proef)" }
         if test { t += " (test)" }
         if let extra, let n = AccountAccess.names[extra] { t += " + \(n)" }
