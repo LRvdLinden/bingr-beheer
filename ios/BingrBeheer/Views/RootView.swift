@@ -144,7 +144,7 @@ struct TabLayout: View {
     }
 }
 
-/// TabChoice Meer (iPhone): de groepen van indeling A als lijst; Instellingen en Uitloggen onderaan.
+/// Tab Meer (iPhone): de groepen van indeling A als lijst; Instellingen en Uitloggen onderaan.
 struct MoreTab: View {
     @Binding var path: [AppSection]
     @Environment(Session.self) private var session
