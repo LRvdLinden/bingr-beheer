@@ -4,26 +4,35 @@ import Observation
 import SwiftUI
 import WidgetKit
 
-/// Onderdelen van het beheer (tabs van web/index.html) plus Instellingen.
+/// Onderdelen van het beheer (indeling A, zelfde als het web-dashboard): Overzicht los bovenaan, dan de groepen Klanten,
+/// Abonnementen en geld, Berichten en Apps en server, en onderaan Instellingen. Insights zit in Overzicht
+/// (`OverviewPage`), Lifetime-only in Abonnementen (`SubscriptionsPage`).
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, insights, revenue, users, support, messages, newsletter, server, status, crashes, payments, mail, downloads, settings
+    case overview
+    case users, noPlan, support
+    case subscriptions, revenue, payments
+    case messages, newsletter, mail
+    case status, crashes, server, appUpdate, downloads
+    case settings
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .overview: return "Overzicht"
-        case .insights: return "Insights"
-        case .revenue: return "Omzet"
         case .users: return "Gebruikers"
+        case .noPlan: return "Zonder plan"
         case .support: return "Support"
+        case .subscriptions: return "Abonnementen"
+        case .revenue: return "Omzet"
+        case .payments: return "Betalingen"
         case .messages: return "Pushmeldingen"
         case .newsletter: return "Nieuwsbrief"
-        case .server: return "Server"
+        case .mail: return "Verzonden"
         case .status: return "Status"
         case .crashes: return "Crashes"
-        case .payments: return "Betalingen"
-        case .mail: return "Verzonden"
+        case .server: return "Server"
+        case .appUpdate: return "App-update"
         case .downloads: return "Downloads"
         case .settings: return "Instellingen"
         }
@@ -32,21 +41,65 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var icon: String {
         switch self {
         case .overview: return "square.grid.2x2"
-        case .insights: return "chart.xyaxis.line"
-        case .revenue: return "eurosign.circle"
         case .users: return "person.2"
+        case .noPlan: return "clock.badge.exclamationmark"
         case .support: return "lifepreserver"
+        case .subscriptions: return "crown"
+        case .revenue: return "eurosign.circle"
+        case .payments: return "creditcard.trianglebadge.exclamationmark"
         case .messages: return "bell.badge"
         case .newsletter: return "envelope.badge"
-        case .server: return "server.rack"
+        case .mail: return "paperplane"
         case .status: return "waveform.path.ecg"
         case .crashes: return "exclamationmark.triangle"
-        case .payments: return "creditcard.trianglebadge.exclamationmark"
-        case .mail: return "paperplane"
+        case .server: return "server.rack"
+        case .appUpdate: return "arrow.down.app"
         case .downloads: return "arrow.down.circle"
         case .settings: return "gearshape"
         }
     }
+
+    /// Alle onderdelen in de volgorde van het menu (Mac: ⌘1 … ⌘9 voor de eerste negen).
+    static var menuOrder: [AppSection] { [.overview] + AppGroup.allCases.flatMap(\.sections) + [.settings] }
+}
+
+/// De vier groepen met kopje van indeling A.
+enum AppGroup: String, CaseIterable, Identifiable {
+    case customers, money, messages, appsServer
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .customers: return "Klanten"
+        case .money: return "Abonnementen en geld"
+        case .messages: return "Berichten"
+        case .appsServer: return "Apps en server"
+        }
+    }
+
+    var sections: [AppSection] {
+        switch self {
+        case .customers: return [.users, .noPlan, .support]
+        case .money: return [.subscriptions, .revenue, .payments]
+        case .messages: return [.messages, .newsletter, .mail]
+        case .appsServer: return [.status, .crashes, .server, .appUpdate, .downloads]
+        }
+    }
+}
+
+/// Overzicht heeft twee pagina's: het dashboard en Insights (was een eigen onderdeel).
+enum OverviewPage: String, CaseIterable, Identifiable {
+    case dashboard, insights
+    var id: String { rawValue }
+    var title: String { self == .dashboard ? "Dashboard" : "Insights" }
+}
+
+/// Abonnementen heeft twee pagina's: Premium en Lifetime-only (was een onderdeel van Instellingen).
+enum SubscriptionsPage: String, CaseIterable, Identifiable {
+    case premium, lifetime
+    var id: String { rawValue }
+    var title: String { self == .premium ? "Premium" : "Lifetime-only" }
 }
 
 struct Toast: Equatable {
@@ -73,6 +126,11 @@ final class Session {
 
     // navigatie
     var section: AppSection = .overview
+    /// Pagina binnen Overzicht (Insights) en Abonnementen (Lifetime-only); deeplinks zetten ze.
+    var overviewPage: OverviewPage = .dashboard
+    var subscriptionsPage: SubscriptionsPage = .premium
+    /// Aantal accounts zonder plan (teller bij Zonder plan); nil zolang onbekend of als de server de splitsing nog niet kent.
+    var noPlanCount: Int?
     var supportPath: [Int] = []
     /// Filter van de tab Gebruikers ("" = alle, "blocked" = geblokkeerd); de tegel in Overzicht zet hem.
     var usersFilter = ""
@@ -225,6 +283,11 @@ final class Session {
         await refreshWidgetToken()
     }
 
+    func refreshNoPlanCount() async {
+        guard isSignedIn else { return }
+        if let r = try? await call("stats") { noPlanCount = r["access_no_plan"].int }
+    }
+
     // MARK: widgets
 
     /// Widgets aan (standaard) of uit (Instellingen). Uit: geen widget-token op dit apparaat, de widgets vragen om in te loggen.
@@ -269,8 +332,12 @@ final class Session {
     private func startCountsPolling() {
         countsTask?.cancel()
         countsTask = Task { [weak self] in
+            var tick = 0
             while !Task.isCancelled {
                 await self?.refreshSupportCounts()
+                // de teller Zonder plan komt uit stats: zwaarder, dus eens per tien minuten (Overzicht ververst hem ook)
+                if tick % 5 == 0 { await self?.refreshNoPlanCount() }
+                tick += 1
                 try? await Task.sleep(for: .seconds(120))
             }
         }
@@ -284,9 +351,10 @@ final class Session {
     func open(_ url: URL) {
         if url.scheme?.lowercased() == "bingrbeheer" {
             switch url.host?.lowercased() {
+            // oude bestemmingen leiden naar de nieuwe plek: Insights in Overzicht, Premium en Lifetime in Abonnementen
             case "status": section = .status; return
-            case "overview": section = .overview; return
-            case "insights": section = .insights; return
+            case "overview": section = .overview; overviewPage = .dashboard; return
+            case "insights": section = .overview; overviewPage = .insights; return
             case "revenue": section = .revenue; return
             case "downloads": section = .downloads; return
             case "newsletter": section = .newsletter; return
@@ -294,6 +362,12 @@ final class Session {
             case "crashes": section = .crashes; return
             case "mail": section = .mail; return
             case "payments": section = .payments; return
+            case "users": section = .users; return
+            case "messages": section = .messages; return
+            case "noplan", "zonderplan": section = .noPlan; return
+            case "premium", "subscriptions": section = .subscriptions; subscriptionsPage = .premium; return
+            case "lifetime": section = .subscriptions; subscriptionsPage = .lifetime; return
+            case "appupdate", "update": section = .appUpdate; return
             default: break
             }
         }

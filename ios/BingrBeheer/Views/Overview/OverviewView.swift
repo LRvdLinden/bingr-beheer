@@ -258,6 +258,7 @@ struct OverviewView: View {
         case .success(let j)?:
             d.stats = Stats(j)
             d.statsError = nil
+            if let n = d.stats?.accessNoPlan { session.noPlanCount = n }
         case .failure(let e)?:
             d.statsError = Self.message(e)
             session.report(e)

@@ -4,7 +4,6 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("lockEnabled") private var lockEnabled = false
     @AppStorage("widgetsEnabled") private var widgetsEnabled = true
     @State private var confirmLogout = false
@@ -75,50 +74,6 @@ struct SettingsView: View {
 
             pushSection
 
-            // build 181: Bingr Premium (stand, overzicht, schakelaars, Stripe-producten, testaccounts en de concept-mailing)
-            Section {
-                NavigationLink {
-                    PremiumView()
-                } label: {
-                    Label("Premium", systemImage: "crown")
-                }
-            } footer: {
-                Text("Bingr Premium: stand en overzicht (MRR, proeven, opzeggingen, Apple en Stripe), de schakelaars, Stripe-producten aanmaken, testaccounts en de concept-mailing.")
-            }
-
-            // build 58: accounts zonder plan (aantallen, Verwijderen na 48 uur, recente verzendingen)
-            Section {
-                NavigationLink {
-                    NoPlanView()
-                } label: {
-                    Label("Zonder plan", systemImage: "clock.badge.exclamationmark")
-                }
-            } footer: {
-                Text("Accounts zonder plan: mail 1 na 24 uur, mail 2 na 40 uur, verwijderen na 48 uur. Aantallen, de schakelaar Verwijderen na 48 uur (standaard uit) en de recente verzendingen.")
-            }
-
-            // build 59: verplichte update (per groep Apple en Android) en het bericht aan oude builds
-            Section {
-                NavigationLink {
-                    AppUpdateView()
-                } label: {
-                    Label("App-update", systemImage: "arrow.down.app")
-                }
-            } footer: {
-                Text("Verplichte update: apps met een lagere build dan het minimum krijgen een blokkerende popup. Per groep Apple en Android aan te zetten; werkt alleen in builds met de popup (201 en nieuwer). Oude builds bereik je met een pushmelding.")
-            }
-
-            // build 167: Bingr wordt alleen Lifetime (instellingen, kortingscodes en de mail)
-            Section {
-                NavigationLink {
-                    LifetimeView()
-                } label: {
-                    Label("Lifetime-only", systemImage: "star.circle")
-                }
-            } footer: {
-                Text("Overgang naar alleen Lifetime: aankondiging, overgangsdatum, kortingscodes, de mail “Bingr wordt Lifetime” en de Apple-koopknop.")
-            }
-
             Section {
                 if let links {
                     ForEach(Self.linkPlatforms, id: \.key) { p in
@@ -163,19 +118,6 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(loggingOutAll)
-            }
-
-            // op de iPad staat Downloads in de zijbalk; op de iPhone hier (de tabbalk heeft vijf onderdelen)
-            if sizeClass != .regular {
-                Section {
-                    NavigationLink {
-                        DownloadsView()
-                    } label: {
-                        Label(AppSection.downloads.title, systemImage: AppSection.downloads.icon)
-                    }
-                } footer: {
-                    Text("Buildpakketten van Bingr en BingrBeheer (APK, Windows-installer, Xcode-projecten) van de server van beheer.bingr.online.")
-                }
             }
 
             Section("Links") {

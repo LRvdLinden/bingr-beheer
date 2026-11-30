@@ -81,66 +81,161 @@ struct RootView: View {
     }
 }
 
-/// iPhone: tabbalk met de vijf onderdelen; Nieuwsbrief, Downloads en Instellingen via het menu rechtsboven. Vraagt iets anders om
-/// Downloads of Instellingen (deeplink bingrbeheer://downloads uit een pushmelding), dan opent dat als blad.
+/// iPhone: tabbalk met Overzicht, Gebruikers, Support, Status en Meer. Meer is de gegroepeerde lijst van indeling A
+/// (Klanten, Abonnementen en geld, Berichten, Apps en server, Instellingen, Uitloggen); een onderdeel dat niet in de
+/// tabbalk staat (ook via een deeplink of pushmelding) opent daar als pagina.
 struct TabLayout: View {
     @Environment(Session.self) private var session
-    @State private var sheet: AppSection?
+    @State private var tab: TabChoice = .section(.overview)
+    /// laatst gekozen tab van de tabbalk: waar de app naartoe gaat als je in Meer terug naar de lijst gaat
+    @State private var lastTab: AppSection = .overview
+    @State private var popping = false
 
-    private static let tabs: [AppSection] = [.overview, .users, .support, .messages, .status]
+    enum TabChoice: Hashable {
+        case section(AppSection)
+        case more
+    }
+
+    static let tabs: [AppSection] = [.overview, .users, .support, .status]
 
     var body: some View {
-        @Bindable var session = session
-        TabView(selection: $session.section) {
+        TabView(selection: $tab) {
             ForEach(Self.tabs) { s in
                 SectionScreen(section: s)
                     .tabItem { Label(s.title, systemImage: s.icon) }
-                    .tag(s)
+                    .tag(TabChoice.section(s))
                     .badge(s == .support ? (session.supportCounts?.unread ?? 0) : 0)
             }
+            MoreTab(path: pathBinding)
+                .tabItem { Label("Meer", systemImage: "ellipsis.circle") }
+                .tag(TabChoice.more)
         }
-        .onChange(of: session.section, initial: true) { old, new in
-            guard !Self.tabs.contains(new) else { return }
-            sheet = new
-            session.section = Self.tabs.contains(old) ? old : .overview
+        .onChange(of: session.section, initial: true) { _, new in
+            if popping { popping = false; return }
+            if Self.tabs.contains(new) {
+                lastTab = new
+                tab = .section(new)
+            } else {
+                tab = .more
+            }
         }
-        .sheet(item: $sheet) { s in
-            NavigationStack {
-                if s == .downloads || s == .newsletter || s == .insights || s == .revenue || s == .server || s == .crashes || s == .payments || s == .mail {
-                    Group {
-                        if s == .downloads { DownloadsView() } else if s == .insights { InsightsView() } else if s == .revenue { RevenueView() }
-                        else if s == .server { ServerView() } else if s == .crashes { CrashesView() } else if s == .payments { PaymentsView() } else if s == .mail { MailLogView() } else { NewsletterView() }
+        .onChange(of: tab) { _, new in
+            if case .section(let s) = new, session.section != s {
+                lastTab = s
+                session.section = s
+            }
+        }
+    }
+
+    /// De pagina's in Meer: het gekozen onderdeel dat niet in de tabbalk staat.
+    private var pathBinding: Binding<[AppSection]> {
+        Binding(
+            get: { Self.tabs.contains(session.section) ? [] : [session.section] },
+            set: { path in
+                if let last = path.last {
+                    session.section = last
+                } else if !Self.tabs.contains(session.section) {
+                    // terug naar de lijst: de sectie wordt weer die van de laatste tab, zonder de tab te wisselen
+                    popping = true
+                    session.section = lastTab
+                }
+            }
+        )
+    }
+}
+
+/// TabChoice Meer (iPhone): de groepen van indeling A als lijst; Instellingen en Uitloggen onderaan.
+struct MoreTab: View {
+    @Binding var path: [AppSection]
+    @Environment(Session.self) private var session
+    @State private var confirmLogout = false
+    @State private var confirmLogoutAll = false
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                Section {
+                    row(.overview)
+                }
+                ForEach(AppGroup.allCases) { g in
+                    Section(g.title) {
+                        ForEach(g.sections) { s in row(s) }
                     }
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Klaar") { sheet = nil } }
+                }
+                Section {
+                    row(.settings)
+                    Button(role: .destructive) { confirmLogoutAll = true } label: {
+                        Label("Overal uitloggen", systemImage: "rectangle.portrait.and.arrow.right.fill")
                     }
-                } else {
-                    SettingsView()
+                    Button(role: .destructive) { confirmLogout = true } label: {
+                        Label("Uitloggen", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .screenBackground()
+            .navigationTitle("Meer")
+            .toolbarBackground(Color.black, for: .navigationBar)
+            .navigationDestination(for: AppSection.self) { s in
+                SectionContent(section: s)
+                    .toolbarBackground(Color.black, for: .navigationBar)
+            }
+        }
+        .confirmationDialog("Uitloggen?", isPresented: $confirmLogout, titleVisibility: .visible) {
+            Button("Uitloggen", role: .destructive) { session.logout() }
+        }
+        .confirmationDialog("Overal uitloggen?", isPresented: $confirmLogoutAll, titleVisibility: .visible) {
+            Button("Overal uitloggen", role: .destructive) {
+                Task {
+                    do { try await session.logoutAll() } catch { session.report(error) }
+                }
+            }
+        } message: {
+            Text("Alle sessies van het beheer (deze app, andere apparaten en het web-dashboard) vervallen meteen.")
+        }
+    }
+
+    private func row(_ s: AppSection) -> some View {
+        NavigationLink(value: s) {
+            HStack {
+                Label(s.title, systemImage: s.icon)
+                Spacer()
+                if s == .noPlan, let n = session.noPlanCount, n > 0 {
+                    Text(Fmt.num(n)).font(.subheadline.monospacedDigit()).foregroundStyle(Color.textSecondary)
                 }
             }
         }
     }
 }
 
-/// iPad en Mac: zijbalk met de onderdelen, rechts het gekozen onderdeel.
+/// iPad en Mac: zijbalk met Overzicht bovenaan, de vier groepen met kopje, en Instellingen en Uitloggen onderaan.
 struct SplitLayout: View {
     @Environment(Session.self) private var session
     @State private var visibility: NavigationSplitViewVisibility = .all
+    @State private var confirmLogout = false
+
+    private func row(_ s: AppSection) -> some View {
+        Label(s.title, systemImage: s.icon)
+            .badge(s == .support ? (session.supportCounts?.unread ?? 0) : (s == .noPlan ? (session.noPlanCount ?? 0) : 0))
+            .tag(s)
+    }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility) {
             List(selection: Binding<AppSection?>(get: { session.section }, set: { if let s = $0 { session.section = s } })) {
                 Section {
-                    ForEach([AppSection.overview, .insights, .revenue, .users, .support, .messages, .newsletter, .server, .status, .crashes, .payments, .mail]) { s in
-                        Label(s.title, systemImage: s.icon)
-                            .badge(s == .support ? (session.supportCounts?.unread ?? 0) : 0)
-                            .tag(s)
+                    row(.overview)
+                }
+                ForEach(AppGroup.allCases) { g in
+                    Section(g.title) {
+                        ForEach(g.sections) { s in row(s) }
                     }
                 }
                 Section {
-                    // Downloads: op de iPhone via Instellingen (de tabbalk heeft vijf onderdelen)
-                    Label(AppSection.downloads.title, systemImage: AppSection.downloads.icon).tag(AppSection.downloads)
-                    Label(AppSection.settings.title, systemImage: AppSection.settings.icon).tag(AppSection.settings)
+                    row(.settings)
+                    Button(role: .destructive) { confirmLogout = true } label: {
+                        Label("Uitloggen", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
                 }
             }
             .navigationTitle("")
@@ -148,6 +243,9 @@ struct SplitLayout: View {
                 ToolbarItem(placement: .topBarLeading) { BingrLogo(size: 20) }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 250)
+            .confirmationDialog("Uitloggen?", isPresented: $confirmLogout, titleVisibility: .visible) {
+                Button("Uitloggen", role: .destructive) { session.logout() }
+            }
         } detail: {
             SectionScreen(section: session.section, compact: false)
                 .id(session.section)
@@ -160,18 +258,8 @@ struct SplitLayout: View {
 /// de webspeler en het menu van het web-dashboard).
 struct SectionScreen: View {
     let section: AppSection
-    /// iPhone (tabbalk): Downloads en Instellingen openen als blad; iPad (zijbalk): als onderdeel
     var compact = true
     @Environment(Session.self) private var session
-    @State private var showSettings = false
-    @State private var showDownloads = false
-    @State private var showNewsletter = false
-    @State private var showInsights = false
-    @State private var showRevenue = false
-    @State private var showServer = false
-    @State private var showCrashes = false
-    @State private var showMail = false
-    @State private var showPayments = false
     @State private var confirmLogout = false
     @State private var confirmLogoutAll = false
 
@@ -184,73 +272,6 @@ struct SectionScreen: View {
                 }
             } else {
                 NavigationStack { content }
-            }
-        }
-        .sheet(isPresented: $showSettings) {
-            NavigationStack { SettingsView() }
-        }
-        .sheet(isPresented: $showDownloads) {
-            NavigationStack {
-                DownloadsView()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Klaar") { showDownloads = false } }
-                    }
-            }
-        }
-        .sheet(isPresented: $showNewsletter) {
-            NavigationStack {
-                NewsletterView()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Klaar") { showNewsletter = false } }
-                    }
-            }
-        }
-        .sheet(isPresented: $showInsights) {
-            NavigationStack {
-                InsightsView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Klaar") { showInsights = false } }
-                    }
-            }
-        }
-        .sheet(isPresented: $showServer) {
-            NavigationStack {
-                ServerView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Klaar") { showServer = false } }
-                    }
-            }
-        }
-        .sheet(isPresented: $showCrashes) {
-            NavigationStack {
-                CrashesView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Klaar") { showCrashes = false } }
-                    }
-            }
-        }
-        .sheet(isPresented: $showPayments) {
-            NavigationStack {
-                PaymentsView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Klaar") { showPayments = false } }
-                    }
-            }
-        }
-        .sheet(isPresented: $showMail) {
-            NavigationStack {
-                MailLogView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Klaar") { showMail = false } }
-                    }
-            }
-        }
-        .sheet(isPresented: $showRevenue) {
-            NavigationStack {
-                RevenueView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Klaar") { showRevenue = false } }
-                    }
             }
         }
         .confirmationDialog("Uitloggen?", isPresented: $confirmLogout, titleVisibility: .visible) {
@@ -268,46 +289,18 @@ struct SectionScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        Group {
-            switch section {
-            case .overview: OverviewView()
-            case .insights: InsightsView()
-            case .revenue: RevenueView()
-            case .users: UsersView()
-            case .support: SupportView()
-            case .messages: MessagesView()
-            case .newsletter: NewsletterView()
-            case .server: ServerView()
-            case .status: StatusView()
-            case .crashes: CrashesView()
-            case .payments: PaymentsView()
-            case .mail: MailLogView()
-            case .downloads: DownloadsView()
-            case .settings: SettingsView()
+        SectionContent(section: section)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    AppMenuButton(
+                        compact: compact,
+                        select: { s in session.section = s },
+                        logout: { confirmLogout = true },
+                        logoutAll: { confirmLogoutAll = true }
+                    )
+                }
             }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                AppMenuButton(
-                    compact: compact,
-                    select: { s in
-                        if compact && s == .settings { showSettings = true }
-                        else if compact && s == .downloads { showDownloads = true }
-                        else if compact && s == .newsletter { showNewsletter = true }
-                        else if compact && s == .insights { showInsights = true }
-                        else if compact && s == .revenue { showRevenue = true }
-                        else if compact && s == .server { showServer = true }
-                        else if compact && s == .crashes { showCrashes = true }
-                        else if compact && s == .payments { showPayments = true }
-                        else if compact && s == .mail { showMail = true }
-                        else { session.section = s }
-                    },
-                    logout: { confirmLogout = true },
-                    logoutAll: { confirmLogoutAll = true }
-                )
-            }
-        }
-        .toolbarBackground(Color.black, for: .navigationBar)
+            .toolbarBackground(Color.black, for: .navigationBar)
     }
 }
 
@@ -323,24 +316,29 @@ struct AppMenuButton: View {
     private var unread: Int { session.supportCounts?.unread ?? 0 }
 
     private func title(_ s: AppSection) -> String {
-        s == .support && unread > 0 ? "\(s.title) (\(unread))" : s.title
+        if s == .support && unread > 0 { return "\(s.title) (\(unread))" }
+        if s == .noPlan, let n = session.noPlanCount, n > 0 { return "\(s.title) (\(n))" }
+        return s.title
+    }
+
+    private func item(_ s: AppSection) -> some View {
+        Button { select(s) } label: {
+            Label(title(s), systemImage: !compact && s == session.section ? "checkmark" : s.icon)
+        }
     }
 
     var body: some View {
         Menu {
             Section {
-                ForEach([AppSection.overview, .insights, .revenue, .users, .support, .messages, .newsletter, .server, .status, .crashes, .payments, .mail]) { s in
-                    Button { select(s) } label: {
-                        Label(title(s), systemImage: !compact && s == session.section ? "checkmark" : s.icon)
-                    }
+                item(.overview)
+            }
+            ForEach(AppGroup.allCases) { g in
+                Section(g.title) {
+                    ForEach(g.sections) { s in item(s) }
                 }
             }
             Section {
-                ForEach([AppSection.downloads, .settings]) { s in
-                    Button { select(s) } label: {
-                        Label(s.title, systemImage: !compact && s == session.section ? "checkmark" : s.icon)
-                    }
-                }
+                item(.settings)
             }
             Section {
                 Button(role: .destructive, action: logoutAll) {

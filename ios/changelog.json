@@ -2,6 +2,16 @@
  "_info": "Interne changelog van de Beheer-app (BingrBeheer). Alleen zichtbaar in de tab Downloads van het beheer; NOOIT in docs/changelog.json van iptv-ios-appletv of op bingr.online. Nieuwste build bovenaan; per punt type new, improved of fixed en de tekst in nl. Geen persoonsgegevens of geheimen. Notities maken: python3 tools/beheer_notes.py <build>.",
  "builds": [
   {
+   "build": 60,
+   "version": "1.0.0",
+   "date": "2026-11-30",
+   "items": [
+    {"type": "improved", "nl": "Nieuwe indeling: Overzicht los bovenaan, daarna de groepen Klanten (Gebruikers, Zonder plan met teller, Support), Abonnementen en geld (Abonnementen, Omzet, Betalingen), Berichten (Pushmeldingen, Nieuwsbrief, Verzonden) en Apps en server (Status, Crashes, Server, App-update, Downloads), onderaan Instellingen en Uitloggen"},
+    {"type": "improved", "nl": "Insights zit nu in Overzicht (keuze Dashboard of Insights); Premium en Lifetime-only zitten samen in Abonnementen; Zonder plan en App-update zijn eigen onderdelen en staan niet meer in Instellingen"},
+    {"type": "improved", "nl": "iPhone: tabbalk met Overzicht, Gebruikers, Support, Status en Meer (de gegroepeerde lijst); iPad en Mac: zijbalk met kopjes. Oude koppelingen (bingrbeheer://insights, premium, lifetime) openen de nieuwe plek"}
+   ]
+  },
+  {
    "build": 59,
    "version": "1.0.0",
    "date": "2026-11-29",
