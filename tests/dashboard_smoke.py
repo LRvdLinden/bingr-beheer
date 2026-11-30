@@ -250,7 +250,7 @@ def users_answer(req):
                  {"id": "00000000-0000-4000-8000-0000000000c3", "email": "x***@example.invalid", "created_at": "2026-11-24T10:00:00Z", "confirmed": True,
                   "device_count": 0, "platforms": [], "app_versions": [], "profile_count": 0, "plan": {"plan": "free"}}]
     return 200, {"total": len(items), "blocked_total": 0, "lifetime_total": 30, "free_total": 100, "sandbox_total": 18,
-                 "access_totals": {"free": 100, "legacy_lifetime": 20, "lifetime": 8, "gifted_lifetime": 2, "monthly": 3, "half_year": 1, "yearly": 4},
+                 "access_totals": {"no_plan": 5, "free": 100, "legacy_lifetime": 20, "lifetime": 8, "gifted_lifetime": 2, "monthly": 3, "half_year": 1, "yearly": 4},
                  "page": 0, "page_size": 25, "items": items}
 
 
@@ -695,6 +695,83 @@ def menu_smoke(b, base, errors, calls):
     return steps
 
 
+def sidebar_smoke(b, base, errors, calls):
+    """Vaste zijbalk vanaf 1100px: zichtbaar op 1280px (zonder hamburger en zonder horizontale scroll), dezelfde kopjes en
+    routes als het menu, navigatie, markering, teller bij Zonder plan, onderaan Instellingen/uitloggen; onder 1100px
+    (390px en 1099px) de hamburger en geen zijbalk. Geeft het aantal stappen terug."""
+    steps = 0
+    def check(cond, msg):
+        nonlocal steps
+        if cond:
+            steps += 1
+        else:
+            errors.append(f"zijbalk: {msg}")
+    def fresh(w, h=""):
+        page = b.new_page(viewport={"width": w, "height": 800})
+        page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+        page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
+        page.route("**/functions/v1/admin", lambda r: route_to(r, calls))
+        page.add_init_script("""
+          const exp = new Date(Date.now() + 3600e3).toISOString();
+          sessionStorage.setItem('bingrAdmin', JSON.stringify({ token: 'smoke', expires_at: exp }));
+        """)
+        page.goto(base + h)
+        page.wait_for_selector("#tab-overview:not(.hidden), .tab:not(.hidden)", timeout=10000)
+        return page
+    page = fresh(1280)
+    check(page.is_visible("#sideNav") and not page.is_visible("#menuBtn"), "1280px: zijbalk zichtbaar, hamburger weg")
+    check(page.get_attribute("#sideNav", "aria-label") == "Hoofdmenu" and page.evaluate("document.getElementById('sideNav').tagName") == "NAV", "nav met label")
+    check("BINGR" in page.inner_text("#sideNav .side-brand") and "Beheer" in page.inner_text("#sideNav .side-brand"), "logo en Beheer bovenin")
+    w = page.evaluate("document.getElementById('sideNav').getBoundingClientRect().width")
+    check(abs(w - 270) < 2, f"breedte {w}")
+    labels = page.eval_on_selector_all('#sideNav [role=group]', "els => els.map(e => document.getElementById(e.getAttribute('aria-labelledby')).textContent)")
+    check(labels == ["Klanten", "Abonnementen en geld", "Berichten", "Apps en server"], f"kopjes: {labels}")
+    items = page.eval_on_selector_all('#sideNav [data-go]', "els => els.map(e => e.dataset.go)")
+    menu = page.eval_on_selector_all('#appMenu [data-go]', "els => els.map(e => e.dataset.go)")
+    check(items == menu and len(items) == 16, f"zelfde onderdelen als het menu: {items}")
+    check(page.eval_on_selector_all('[id]', "els => els.length - new Set(els.map(e => e.id)).size") == 0, "geen dubbele id's")
+    check(page.get_attribute('#sideNav [data-go=overview]', "aria-current") == "page", "Overzicht gemarkeerd")
+    check(page.evaluate("getComputedStyle(document.querySelector('#sideNav .menu-label')).textTransform") == "uppercase", "kopjes in hoofdletters")
+    last = page.eval_on_selector_all('#sideNav .side-it', "els => els.slice(-3).map(e => e.textContent.trim())")
+    check(last == ["Instellingen", "Overal uitloggen", "Uitloggen"], f"onderaan: {last}")
+    page.click('#sideNav [data-go=noplan]')
+    page.wait_for_selector("#tab-noplan:not(.hidden)", timeout=5000)
+    check(page.get_attribute('#sideNav [data-go=noplan]', "aria-current") == "page" and page.get_attribute('#sideNav [data-go=users]', "aria-current") is None, "navigatie en markering")
+    check(page.get_attribute('#appMenu [data-go=noplan]', "aria-current") == "page", "menu houdt dezelfde markering")
+    page.click('#sideNav [data-go=users]')
+    page.wait_for_selector("#tab-users:not(.hidden)", timeout=5000)
+    try:
+        page.wait_for_function("!document.querySelector('#sideNav [data-src=menuNoPlan]').classList.contains('hidden')", timeout=5000)
+        check(page.inner_text('#sideNav [data-src=menuNoPlan]').strip() != "", "teller bij Zonder plan")
+    except Exception:
+        errors.append("zijbalk: teller bij Zonder plan niet getoond")
+    page.focus('#sideNav [data-go=overview]')
+    page.keyboard.press("ArrowDown")
+    check(page.evaluate("document.activeElement.dataset.go") == "users", "pijl omlaag naar volgend onderdeel")
+    page.keyboard.press("End")
+    check(page.evaluate("document.activeElement.dataset.src") == "mLogout", "End naar Uitloggen")
+    for tab in ["overview", "users", "support", "premium", "revenue", "crashes", "downloads", "settings"]:
+        page.click(f'#sideNav [data-go={tab}]')
+        page.wait_for_selector(f"#tab-{tab}:not(.hidden)", timeout=5000)
+        page.wait_for_timeout(150)
+        ov = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        check(ov <= 0, f"{tab}: horizontale scroll {ov}px op 1280px")
+    page.click('#sideNav [data-src=mLogout]')
+    page.wait_for_selector("#login:not(.hidden)", timeout=5000)
+    check(not page.is_visible("#sideNav"), "na uitloggen geen zijbalk")
+    page.close()
+    page = fresh(390)
+    check(not page.is_visible("#sideNav") and page.is_visible("#menuBtn"), "390px: hamburger, geen zijbalk")
+    page.close()
+    page = fresh(1099)
+    check(not page.is_visible("#sideNav") and page.is_visible("#menuBtn"), "1099px: hamburger, geen zijbalk")
+    page.close()
+    page = fresh(1100)
+    check(page.is_visible("#sideNav") and not page.is_visible("#menuBtn"), "1100px: zijbalk")
+    page.close()
+    return steps
+
+
 def crashes_smoke(b, base, errors, calls):
     """Tab Crashes (build 171): lijst, filters, details met stack, markeren als opgelost. Geeft het aantal stappen terug."""
     page = b.new_page(viewport={"width": 1280, "height": 900})
@@ -973,6 +1050,7 @@ def main():
         rv_steps = revenue_smoke(b, base, errors, calls)
         cr_steps = crashes_smoke(b, base, errors, calls)
         menu_steps = menu_smoke(b, base, errors, calls)
+        side_steps = sidebar_smoke(b, base, errors, calls)
         mail_steps = mail_smoke(b, base, errors, calls)
         pay_steps = payments_smoke(b, base, errors, calls)
         np_steps = noplan_smoke(b, base, errors, calls)
@@ -989,6 +1067,7 @@ def main():
     print(f"Lifetime-only OK: {lt_steps} stappen (laden, opslaan met bevestiging, codes droog en echt, mail droog en in batches)")
     print(f"Omzet OK: {rv_steps} stappen (website en Apple apart, bijgewerkt t/m, reeksen, bijwerken in stukken, commissie en koersen)")
     print(f"Menu OK: {menu_steps} stappen (kopjes, volgorde, oude hash-routes, Zonder plan, App-update, tabbladen)")
+    print(f"Zijbalk OK: {side_steps} stappen (zichtbaar op 1280px, hamburger op 390px, kopjes, navigatie, teller, toetsenbord, geen horizontale scroll)")
     print(f"Crashes OK: {cr_steps} stappen (lijst, filters, details met stack, opgelost in build N)")
     print(f"Betalingen OK: {pay_steps} stappen (uitslag, afwijkingen, tegels, ontbrekende betaling, dagen, meldingen, opnieuw controleren)")
     print(f"Zonder plan OK: {np_steps} stappen (aantallen, standaard uit, aanzetten met bevestiging, uitzetten)")

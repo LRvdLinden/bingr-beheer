@@ -25,9 +25,14 @@
 </div>
 
 <div id="app" class="hidden">
+  <!-- vaste zijbalk op brede schermen (vanaf 1100px): de onderdelen worden door admin.js uit het hamburgermenu hieronder overgenomen (één bron) -->
+  <nav id="sideNav" class="side" aria-label="Hoofdmenu">
+    <div class="side-brand brand"><span class="logo">BINGR</span><span class="tag">Beheer</span></div>
+    <div id="sideList" class="side-list"></div>
+  </nav>
   <header class="top">
     <div class="brand"><span class="logo">BINGR</span><span class="tag">Beheer</span></div>
-    <!-- alleen het hamburgermenu (op elke breedte): alle onderdelen, Overal uitloggen en Uitloggen; badge = ongelezen in Support -->
+    <!-- hamburgermenu (alleen onder 1100px; daarboven vervangt de zijbalk het): alle onderdelen, Overal uitloggen en Uitloggen; badge = ongelezen in Support -->
     <div class="umenu">
       <button id="menuBtn" class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="appMenu" aria-label="Menu">
         <svg class="burger" viewBox="0 0 24 24" aria-hidden="true"><path class="l1" d="M4 7h16"/><path class="l2" d="M4 12h16"/><path class="l3" d="M4 17h16"/></svg>

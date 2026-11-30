@@ -250,6 +250,38 @@
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); }
     else if (e.key === "Tab") { e.preventDefault(); closeMenu(); }
   };
+  // ---- zijbalk (vanaf 1100px): een kopie van de groepen uit het hamburgermenu, dus één bron van waarheid voor de lijst.
+  // Ids van de kopie worden data-src (tellers, uitloggen) of krijgen een voorvoegsel (kopjes voor aria-labelledby).
+  const sideNav = $("sideNav"), sideList = $("sideList");
+  const wide = window.matchMedia("(min-width: 1100px)");
+  [...appMenu.children].filter((el) => !el.classList.contains("menu-head")).forEach((el) => {
+    const c = el.cloneNode(true);
+    [c, ...c.querySelectorAll("*")].forEach((n) => {
+      if (n.getAttribute("role") === "menuitem") { n.removeAttribute("role"); n.classList.add("side-it"); }
+      if (n.classList.contains("menu-sep")) { n.removeAttribute("role"); n.setAttribute("aria-hidden", "true"); }
+      const id = n.getAttribute("id");
+      if (id) { n.removeAttribute("id"); if (n.classList.contains("menu-label")) { n.id = "s" + id; } else n.dataset.src = id; }
+      const lb = n.getAttribute("aria-labelledby");
+      if (lb) n.setAttribute("aria-labelledby", "s" + lb);
+    });
+    sideList.appendChild(c);
+  });
+  sideList.firstElementChild?.classList.contains("menu-sep") && sideList.firstElementChild.remove(); // geen streep onder het logo
+  sideList.querySelector('[data-go=settings]')?.previousElementSibling?.classList.add("side-push");
+  // elementen van een teller of knop in menu én zijbalk
+  const menuEls = (id) => [$(id), sideList.querySelector(`[data-src="${id}"]`)].filter(Boolean);
+  sideList.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => showTab(b.dataset.go)));
+  sideList.querySelector('[data-src="mLogout"]').onclick = () => logout();
+  sideList.querySelector('[data-src="mLogoutAll"]').onclick = () => logoutAll();
+  // pijlen/Home/End lopen door de zijbalk (Tab werkt gewoon)
+  sideNav.onkeydown = (e) => {
+    const items = [...sideNav.querySelectorAll(".side-it")], i = items.indexOf(document.activeElement);
+    if (i < 0 || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const n = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : e.key === "Home" ? 0 : -1;
+    items[(n + items.length) % items.length].focus();
+  };
+  wide.addEventListener("change", () => { if (wide.matches) closeMenu(false); });
   document.addEventListener("click", (e) => { if (menuOpen() && !appMenu.contains(e.target) && !menuBtn.contains(e.target)) closeMenu(false); });
   appMenu.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { closeMenu(); showTab(b.dataset.go); }));
   document.querySelectorAll(".subtab").forEach((b) => (b.onclick = () => showTab(b.dataset.sub)));
@@ -295,7 +327,7 @@
     const name = curTab; let label = "";
     const cur = menuCurrent(name);
     document.querySelectorAll(".subtab").forEach((b) => { if (b.dataset.sub === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
-    appMenu.querySelectorAll("[data-go]").forEach((b) => {
+    [...appMenu.querySelectorAll("[data-go]"), ...sideList.querySelectorAll("[data-go]")].forEach((b) => {
       if (b.dataset.go === cur) { b.setAttribute("aria-current", "page"); label = b.querySelector("span")?.textContent || ""; }
       else b.removeAttribute("aria-current");
     });
@@ -778,10 +810,11 @@
   }
   // teller bij Zonder plan in het menu: uit de lijst Gebruikers (access_totals) of uit het overzicht (stats)
   function setNoPlanCount(n) {
-    const el = $("menuNoPlan"); if (!el) return;
-    if (typeof n !== "number") { el.classList.add("hidden"); return; }
-    el.textContent = nf.format(n); el.classList.remove("hidden");
-    el.parentElement.setAttribute("aria-label", `Zonder plan, ${nf.format(n)} accounts`);
+    menuEls("menuNoPlan").forEach((el) => {
+      if (typeof n !== "number") { el.classList.add("hidden"); return; }
+      el.textContent = nf.format(n); el.classList.remove("hidden");
+      el.parentElement.setAttribute("aria-label", `Zonder plan, ${nf.format(n)} accounts`);
+    });
   }
   function goUsers(f) { userFilter = f; page = 0; const was = loaded.users; showTab("users"); if (was) loadUsers(); }
   function goSupport(st, statuses) {
@@ -3443,9 +3476,10 @@
     supCounts = c;
     const u = c.unread || 0, txt = u > 99 ? "99+" : String(u);
     // teller bij Support in het menu en als badge op het hamburgericoon (voor de screenreader in het label van de knop)
-    const mb = $("menuSupBadge");
-    mb.textContent = txt; mb.classList.toggle("hidden", !u);
-    mb.setAttribute("aria-label", `${u} ongelezen`);
+    menuEls("menuSupBadge").forEach((mb) => {
+      mb.textContent = txt; mb.classList.toggle("hidden", !u);
+      mb.setAttribute("aria-label", `${u} ongelezen`);
+    });
     const dot = $("menuDot");
     dot.textContent = txt; dot.classList.toggle("hidden", !u);
     menuBtn.setAttribute("aria-label", u ? `Menu, ${u} ongelezen in Support` : "Menu");
@@ -3601,7 +3635,7 @@
     fillSelect($("crashPlatform"), r.platforms || [], "Alle platforms", pname);
     fillSelect($("crashBuild"), r.builds || [], "Alle builds", (b) => `Build ${b}`);
     const regressed = r.totals?.regressed || 0;
-    $("menuCrashBadge").textContent = regressed ? String(regressed) : ""; $("menuCrashBadge").classList.toggle("hidden", !regressed);
+    menuEls("menuCrashBadge").forEach((el) => { el.textContent = regressed ? String(regressed) : ""; el.classList.toggle("hidden", !regressed); });
     $("crashCount").textContent = `${nf.format(r.totals?.groups || 0)} groepen · ${nf.format(r.totals?.reports_24h || 0)} rapporten in 24 uur`;
     $("crashRows").innerHTML = (r.groups || []).map((g, i) => `<tr data-i="${i}" tabindex="0" class="${g.status === "regressed" ? "unread" : ""}">
       <td class="subj"><div class="st mono">${esc(g.signature)}</div><div class="sub">${esc(CRASH_KIND[g.kind] || g.kind)}${g.message ? ` · ${esc(g.message.slice(0, 140))}` : ""}</div></td>
