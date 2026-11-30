@@ -252,6 +252,7 @@
   };
   document.addEventListener("click", (e) => { if (menuOpen() && !appMenu.contains(e.target) && !menuBtn.contains(e.target)) closeMenu(false); });
   appMenu.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { closeMenu(); showTab(b.dataset.go); }));
+  document.querySelectorAll(".subtab").forEach((b) => (b.onclick = () => showTab(b.dataset.sub)));
   $("mLogout").onclick = () => { closeMenu(false); logout(); };
   $("mLogoutAll").onclick = () => { closeMenu(); logoutAll(); };
   $("loginForm").onsubmit = async (e) => {
@@ -274,14 +275,35 @@
 
   // ---- tabs ----
   const loaded = {};
-  function showTab(name) {
-    // huidige pagina: gemarkeerd in het menu (aria-current) en in de titel van het tabblad; de kop staat in de inhoud
-    let label = "";
+  // tabs die onder een ander menu-onderdeel hangen: Insights onder Overzicht, Lifetime-only onder Abonnementen
+  const MENU_OF = { insights: "overview", lifetime: "premium" };
+  const TABS = ["overview", "insights", "revenue", "lifetime", "premium", "noplan", "appupdate", "users", "support", "messages", "newsletter", "payments", "mail", "server", "status", "crashes", "downloads", "settings"];
+  // oude en nieuwe hash-routes (#insights, #premium, #lifetime, #abonnementen, #noplan, #app-update, #<tab>, #support[/n], #crashes)
+  const HASH_TAB = { insights: "insights", premium: "premium", abonnementen: "premium", lifetime: "lifetime", "lifetime-only": "lifetime", overzicht: "overview", noplan: "noplan", "zonder-plan": "noplan", "app-update": "appupdate", appupdate: "appupdate" };
+  function hashTarget() {
+    const h = location.hash.replace(/^#/, "").toLowerCase();
+    if (!h) return null;
+    if (/^support(?:\/\d+)?$/.test(h)) return "support";
+    return HASH_TAB[h] || (TABS.includes(h) ? h : null);
+  }
+  function menuCurrent(name) {
+    return MENU_OF[name] || name;
+  }
+  let curTab = "";
+  // huidige pagina: gemarkeerd in het menu (aria-current) en in de titel van het tabblad; de kop staat in de inhoud
+  function markMenu() {
+    const name = curTab; let label = "";
+    const cur = menuCurrent(name);
+    document.querySelectorAll(".subtab").forEach((b) => { if (b.dataset.sub === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     appMenu.querySelectorAll("[data-go]").forEach((b) => {
-      if (b.dataset.go === name) { b.setAttribute("aria-current", "page"); label = b.querySelector("span")?.textContent || ""; }
+      if (b.dataset.go === cur) { b.setAttribute("aria-current", "page"); label = b.querySelector("span")?.textContent || ""; }
       else b.removeAttribute("aria-current");
     });
+    if (name !== cur && MENU_OF[name] === cur) label = `${label}: ${$("tab-" + name).querySelector("h1")?.textContent.replace(/^Abonnementen: /, "") || name}`;
     document.title = label ? `${label} · Beheer · Bingr` : "Beheer · Bingr";
+  }
+  function showTab(name) {
+    curTab = name; markMenu();
     document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${name}`));
     try { sessionStorage.setItem(KEY + ".tab", name); } catch { /* */ }
     if (!loaded[name]) { loaded[name] = true; ({ overview: loadStats, insights: loadInsightsPage, revenue: loadRevenue, lifetime: loadLifetime, premium: loadPremium, noplan: loadNoPlan, appupdate: loadAppUpdate, users: loadUsers, support: loadTickets, messages: loadPushTab, newsletter: () => { loadNewsletter(); loadMailing(); }, payments: loadPayments, mail: loadMailLog, server: loadServer, status: loadStatus, crashes: loadCrashes, downloads: loadDownloads, settings: loadSettings })[name](); }
@@ -294,15 +316,22 @@
     try { tab = sessionStorage.getItem(KEY + ".tab") || tab; } catch { /* */ }
     // link uit de meldingsmail: https://beheer.bingr.online/#support/1001
     const deep = /^#support(?:\/(\d+))?$/.exec(location.hash);
-    if (deep) tab = "support";
-    if (location.hash === "#crashes") tab = "crashes";
-    showTab(["overview", "insights", "revenue", "lifetime", "premium", "noplan", "appupdate", "users", "support", "messages", "newsletter", "payments", "mail", "server", "status", "crashes", "downloads", "settings"].includes(tab) ? tab : "overview");
+    const ht = hashTarget();
+    if (ht) tab = ht;
+    showTab(TABS.includes(tab) ? tab : "overview");
     if (deep && deep[1]) openTicket(Number(deep[1]));
     loadSupportCounts();
+    if (curTab !== "overview") call("stats").then((r) => { if (typeof r?.access_no_plan === "number") setNoPlanCount(r.access_no_plan); }).catch(() => {});
     clearInterval(supTimer); supTimer = setInterval(() => { if (token() && !document.hidden) loadSupportCounts(); }, 120000);
   }
   let supTimer;
-  window.addEventListener("hashchange", () => { const m = /^#support\/(\d+)$/.exec(location.hash); if (m && token()) { showTab("support"); openTicket(Number(m[1])); } });
+  window.addEventListener("hashchange", () => {
+    if (!token()) return;
+    const m = /^#support\/(\d+)$/.exec(location.hash);
+    if (m) { showTab("support"); openTicket(Number(m[1])); return; }
+    const ht = hashTarget();
+    if (ht) showTab(ht);
+  });
 
   // ---- overzicht: instelbaar widget-dashboard ----
   // Zelfde JSON-model als de app BingrBeheer (README.md, "Dashboard"): {version: 1, widgets: [{id, type, size, hidden, options}]}.
@@ -499,7 +528,7 @@
     if (n.nl) { if (nl.status === "fulfilled") { dd.nl = nl.value; dd.nlErr = null; } else dd.nlErr = errText(nl.reason); }
     if (n.cc) { if (cc.status === "fulfilled") { dd.cc = cc.value; dd.ccErr = null; ccList = cc.value; } else dd.ccErr = errText(cc.reason); }
     if ([s, st, ph, sb, nl, cc].some((r) => r.status === "rejected" && r.reason?.code === "auth")) return;
-    if (s.status === "fulfilled") { dd.stats = s.value; dd.statsErr = null; smtpOk = !!s.value.smtp; }
+    if (s.status === "fulfilled") { dd.stats = s.value; dd.statsErr = null; smtpOk = !!s.value.smtp; if (typeof s.value.access_no_plan === "number") setNoPlanCount(s.value.access_no_plan); }
     else { dd.statsErr = errText(s.reason); toast(dd.statsErr, true); }
     if (n.status) { if (st.status === "fulfilled") { dd.status = st.value; dd.statusErr = null; } else dd.statusErr = errText(st.reason); }
     if (n.hist) { if (ph.status === "fulfilled") { dd.hist = ph.value; dd.histErr = null; } else dd.histErr = errText(ph.reason); }
@@ -746,6 +775,13 @@
       b.type = "button"; b.className = "w-hit"; b.setAttribute("aria-label", `${wTitle(w)}: bekijken`);
       b.onclick = onGo; body.appendChild(b);
     }
+  }
+  // teller bij Zonder plan in het menu: uit de lijst Gebruikers (access_totals) of uit het overzicht (stats)
+  function setNoPlanCount(n) {
+    const el = $("menuNoPlan"); if (!el) return;
+    if (typeof n !== "number") { el.classList.add("hidden"); return; }
+    el.textContent = nf.format(n); el.classList.remove("hidden");
+    el.parentElement.setAttribute("aria-label", `Zonder plan, ${nf.format(n)} accounts`);
   }
   function goUsers(f) { userFilter = f; page = 0; const was = loaded.users; showTab("users"); if (was) loadUsers(); }
   function goSupport(st, statuses) {
@@ -1912,6 +1948,7 @@
     if (r.sandbox_total != null) sandboxTotal = r.sandbox_total;
     if (r.access_totals != null) accessTotals = r.access_totals;
     renderUserFilters();
+    if (accessTotals && typeof accessTotals.no_plan === "number") setNoPlanCount(accessTotals.no_plan);
     $("userCount").textContent = `${nf.format(total)} ${total === 1 ? "account" : "accounts"}`;
     $("userRows").innerHTML = (r.items || []).map((u) => `<tr data-id="${esc(u.id)}" tabindex="0"${u.blocked ? ' class="is-blocked"' : ""}>
       <td class="em">${fullName(u) ? `<span class="u-name">${esc(fullName(u))}</span><span class="u-mail">${esc(u.email)}</span>` : esc(u.email)}${u.confirmed ? "" : ' <span class="chip warn">onbevestigd</span>'}${u.newsletter === false ? ' <span class="chip" title="Krijgt de nieuwsbrief niet (afgemeld of alle mail uit)">Geen nieuwsbrief</span>' : ""}${u.blocked

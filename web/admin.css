@@ -1130,3 +1130,14 @@ button.ins-s:hover:not(:disabled){background:#ffffff12;border-color:#ffffff26}
 .kpi-btn{font:inherit;color:inherit;text-align:left;cursor:pointer;appearance:none}
 .kpi-btn:hover,.kpi-btn:focus-visible{border-color:var(--deg)}
 @media (max-width:1000px){.pay-tiles{grid-template-columns:repeat(2,1fr)}}
+
+/* menu in groepen (kopjes = echte labels via aria-labelledby) en tabbladen binnen een onderdeel */
+.menu-label{padding:10px 16px 4px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.menu-count{margin-left:auto;min-width:20px;padding:0 6px;border-radius:9px;background:#ffffff1f;color:var(--sec);font-size:11px;font-weight:700;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+.menu-count.hidden{display:none}
+.menu-group+.menu-group,.menu-group+.menu-sep{margin-top:2px}
+.subtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.subtab{background:none;border:1px solid #ffffff40;border-radius:999px;padding:7px 14px;font-size:13.5px;font-weight:600;color:var(--sec);cursor:pointer}
+.subtab:hover{color:#fff;border-color:#ffffff80}
+.subtab[aria-current=page]{background:#fff;color:#000;border-color:#fff}
+.subtab:focus-visible{outline:2px solid #fff;outline-offset:2px}

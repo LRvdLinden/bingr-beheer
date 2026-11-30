@@ -309,6 +309,10 @@ def answer(req):
         return mail_log_answer(req)
     if a == "crashes":
         return crashes_answer(req)
+    if a == "premium_settings":
+        return 200, {"settings": {"enabled": False, "test_users": [], "prices": {"month": 4, "half": 20, "year": 36, "lifetime": 60}}, "phase": {}}
+    if a == "premium_mailing":
+        return 200, {"nl": {"subject": "Onderwerp", "body": "Tekst"}, "en": {"subject": "Subject", "body": "Text"}}
     if a == "revenue":
         return 200, REVENUE
     if a == "apple_sales_refresh":
@@ -632,6 +636,65 @@ def revenue_smoke(b, base, errors, calls):
     return steps
 
 
+def menu_smoke(b, base, errors, calls):
+    """Menu in groepen (indeling A): kopjes als labels, oude hash-routes (#insights, #premium, #lifetime) en de snelkoppelingen
+    Zonder plan en App-update. Geeft het aantal stappen terug."""
+    steps = 0
+    def check(cond, msg):
+        nonlocal steps
+        if cond:
+            steps += 1
+        else:
+            errors.append(f"menu: {msg}")
+    def fresh(h):
+        page = b.new_page(viewport={"width": 390, "height": 800})
+        page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+        page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
+        page.route("**/functions/v1/admin", lambda r: route_to(r, calls))
+        page.add_init_script("""
+          const exp = new Date(Date.now() + 3600e3).toISOString();
+          sessionStorage.setItem('bingrAdmin', JSON.stringify({ token: 'smoke', expires_at: exp }));
+        """)
+        page.goto(base + h)
+        return page
+    page = fresh("")
+    page.wait_for_selector("#tab-overview:not(.hidden)", timeout=10000)
+    page.click("#menuBtn")
+    labels = page.eval_on_selector_all('#appMenu [role=group]', "els => els.map(e => document.getElementById(e.getAttribute('aria-labelledby')).textContent)")
+    check(labels == ["Klanten", "Abonnementen en geld", "Berichten", "Apps en server"], f"kopjes: {labels}")
+    items = page.eval_on_selector_all('#appMenu [data-go]', "els => els.map(e => e.dataset.go)")
+    check(items == ["overview", "users", "noplan", "support", "premium", "revenue", "payments", "messages", "newsletter", "mail", "status", "crashes", "server", "appupdate", "downloads", "settings"], f"volgorde: {items}")
+    check(page.get_attribute('#appMenu [data-go=overview]', "aria-current") == "page", "Overzicht gemarkeerd")
+    page.click('#appMenu [data-go=noplan]')
+    page.wait_for_selector("#tab-noplan:not(.hidden)", timeout=5000)
+    page.click("#menuBtn")
+    check(page.get_attribute('#appMenu [data-go=noplan]', "aria-current") == "page" and page.get_attribute('#appMenu [data-go=users]', "aria-current") is None, "Zonder plan gemarkeerd")
+    page.click('#appMenu [data-go=appupdate]')
+    page.wait_for_selector("#tab-appupdate:not(.hidden)", timeout=5000)
+    page.click("#menuBtn")
+    check(page.get_attribute('#appMenu [data-go=appupdate]', "aria-current") == "page", "App-update gemarkeerd")
+    page.close()
+    for h, tab, item in [("#insights", "insights", "overview"), ("#premium", "premium", "premium"), ("#lifetime", "lifetime", "premium"),
+                         ("#abonnementen", "premium", "premium"), ("#noplan", "noplan", "noplan"), ("#app-update", "appupdate", "appupdate"),
+                         ("#crashes", "crashes", "crashes")]:
+        pg = fresh(h)
+        try:
+            pg.wait_for_selector(f"#tab-{tab}:not(.hidden)", timeout=10000)
+            pg.click("#menuBtn")
+            check(pg.get_attribute(f'#appMenu [data-go={item}]', "aria-current") == "page", f"{h}: menu-onderdeel {item} niet gemarkeerd")
+        except Exception as e:
+            errors.append(f"menu: {h} -> {tab}: {str(e)[:120]}")
+        pg.close()
+    page = fresh("#insights")
+    page.wait_for_selector("#tab-insights:not(.hidden)", timeout=10000)
+    page.click('#tab-insights .subtab[data-sub=overview]')
+    check(page.is_visible("#tab-overview"), "tabblad Dashboard onder Overzicht")
+    page.click('#tab-overview .subtab[data-sub=insights]')
+    check(page.is_visible("#tab-insights"), "tabblad Insights onder Overzicht")
+    page.close()
+    return steps
+
+
 def crashes_smoke(b, base, errors, calls):
     """Tab Crashes (build 171): lijst, filters, details met stack, markeren als opgelost. Geeft het aantal stappen terug."""
     page = b.new_page(viewport={"width": 1280, "height": 900})
@@ -909,6 +972,7 @@ def main():
         lt_steps = lifetime_smoke(b, base, errors, calls)
         rv_steps = revenue_smoke(b, base, errors, calls)
         cr_steps = crashes_smoke(b, base, errors, calls)
+        menu_steps = menu_smoke(b, base, errors, calls)
         mail_steps = mail_smoke(b, base, errors, calls)
         pay_steps = payments_smoke(b, base, errors, calls)
         np_steps = noplan_smoke(b, base, errors, calls)
@@ -924,6 +988,7 @@ def main():
     print(f"Versies OK: {rel_steps} stappen (laden, nieuwste build, voorbeeldbadge, opslaan)")
     print(f"Lifetime-only OK: {lt_steps} stappen (laden, opslaan met bevestiging, codes droog en echt, mail droog en in batches)")
     print(f"Omzet OK: {rv_steps} stappen (website en Apple apart, bijgewerkt t/m, reeksen, bijwerken in stukken, commissie en koersen)")
+    print(f"Menu OK: {menu_steps} stappen (kopjes, volgorde, oude hash-routes, Zonder plan, App-update, tabbladen)")
     print(f"Crashes OK: {cr_steps} stappen (lijst, filters, details met stack, opgelost in build N)")
     print(f"Betalingen OK: {pay_steps} stappen (uitslag, afwijkingen, tegels, ontbrekende betaling, dagen, meldingen, opnieuw controleren)")
     print(f"Zonder plan OK: {np_steps} stappen (aantallen, standaard uit, aanzetten met bevestiging, uitzetten)")
