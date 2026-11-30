@@ -38,9 +38,8 @@ struct MacWindowConfigurator: UIViewRepresentable {
 struct BeheerCommands: Commands {
     let session: Session
 
-    private static let sections: [AppSection] = [.overview, .insights, .revenue, .users, .support, .messages, .newsletter, .status, .downloads]
-    /// zonder sneltoets (⌘1 … ⌘9 zijn op)
-    private static let more: [AppSection] = [.server, .crashes, .payments, .mail]
+    /// alle onderdelen in de volgorde van indeling A; ⌘1 … ⌘9 voor de eerste negen, de rest zonder sneltoets
+    private static let sections: [AppSection] = AppSection.menuOrder
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {}
@@ -55,11 +54,12 @@ struct BeheerCommands: Commands {
                 .keyboardShortcut("r", modifiers: .command)
             Divider()
             ForEach(Array(Self.sections.enumerated()), id: \.element) { index, section in
-                Button(section.title) { onMain { $0.section = section } }
-                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
-            }
-            ForEach(Self.more, id: \.self) { section in
-                Button(section.title) { onMain { $0.section = section } }
+                if index < 9 {
+                    Button(section.title) { onMain { $0.section = section } }
+                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                } else {
+                    Button(section.title) { onMain { $0.section = section } }
+                }
             }
         }
 

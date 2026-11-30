@@ -35,7 +35,7 @@ struct PremiumView: View {
                 ProgressView()
             }
         }
-        .navigationTitle("Premium")
+        .navigationTitle("Abonnementen")
         .environment(\.timeZone, Fmt.amsterdam)
         .task { await load() }
         .refreshable { await load() }
