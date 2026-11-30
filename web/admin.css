@@ -1141,3 +1141,30 @@ button.ins-s:hover:not(:disabled){background:#ffffff12;border-color:#ffffff26}
 .subtab:hover{color:#fff;border-color:#ffffff80}
 .subtab[aria-current=page]{background:#fff;color:#000;border-color:#fff}
 .subtab:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* vaste zijbalk op brede schermen (vanaf 1100px); daaronder blijft het hamburgermenu */
+.side{display:none}
+@media (min-width:1100px){
+  .side{display:flex;flex-direction:column;position:fixed;top:0;bottom:0;left:0;z-index:6;width:270px;background:var(--s1);border-right:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain}
+  .side-brand{flex:none;height:72px;padding:0 22px;box-shadow:0 1px 0 var(--line-soft)}
+  .side-brand .logo{font-size:24px}
+  .side-list{flex:1;display:flex;flex-direction:column;padding:10px 12px 16px}
+  .side .menu-label{padding:14px 10px 6px}
+  .side .menu-sep{height:1px;background:var(--line);margin:10px 4px}
+  .side .side-push{margin-top:auto}
+  .side-it{display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;border:0;border-radius:8px;background:none;cursor:pointer;font-size:14.5px;text-align:left;color:#ddd}
+  .side-it:hover{background:#ffffff14;color:#fff}
+  .side-it:focus-visible{outline:2px solid #fff;outline-offset:-2px;background:#ffffff14;color:#fff}
+  .side-it .ic{width:20px;height:20px;flex:none;fill:none;stroke:var(--sec);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .side-it[aria-current=page]{color:#fff;font-weight:700;background:#ffffff14;box-shadow:inset 3px 0 0 var(--red)}
+  .side-it[aria-current=page] .ic{stroke:var(--red)}
+  .side-it .tab-badge{margin-left:auto}
+  .side-it.danger,.side-it.danger .ic{color:#ff8080;stroke:#ff8080}
+  /* inhoud naast de zijbalk; de kopbalk met hamburger vervalt */
+  #app{padding-left:270px}
+  .top{display:none}
+  main{padding-top:36px}
+  .ins-src{top:24px}
+  .ins-bar{top:20px}
+  .compose-grid>.panel:last-child{top:24px}
+}
