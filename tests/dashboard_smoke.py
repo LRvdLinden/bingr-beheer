@@ -754,7 +754,7 @@ def sidebar_smoke(b, base, errors, calls):
     page.click('#sideNav [data-go=users]')
     page.wait_for_selector("#tab-users:not(.hidden)", timeout=5000)
     try:
-        page.wait_for_function("(() => { const e = document.querySelector('#sideNav [data-src=menuNoPlan]'); return !!e && !e.classList.contains('hidden'); })()", timeout=15000)
+        page.wait_for_selector("#sideNav [data-src=menuNoPlan]:not(.hidden)", state="attached", timeout=15000)
         check(page.inner_text('#sideNav [data-src=menuNoPlan]').strip() != "", "teller bij Zonder plan")
     except Exception as ex:
         info = str(ex).splitlines()[0][:200] + " | " + page.evaluate("(() => { const e = document.querySelector('#sideNav [data-src=menuNoPlan]'); return e ? e.className + '|' + e.textContent : 'geen element'; })()")
