@@ -12,7 +12,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case users, noPlan, support
     case subscriptions, revenue, payments
     case messages, newsletter, mail
-    case status, crashes, server, appUpdate, downloads
+    case status, crashes, server, appUpdate, appStore, downloads
     case settings
 
     var id: String { rawValue }
@@ -33,6 +33,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .crashes: return "Crashes"
         case .server: return "Server"
         case .appUpdate: return "App-update"
+        case .appStore: return "App Store"
         case .downloads: return "Downloads"
         case .settings: return "Instellingen"
         }
@@ -54,6 +55,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .crashes: return "exclamationmark.triangle"
         case .server: return "server.rack"
         case .appUpdate: return "arrow.down.app"
+        case .appStore: return "star.bubble"
         case .downloads: return "arrow.down.circle"
         case .settings: return "gearshape"
         }
@@ -83,7 +85,7 @@ enum AppGroup: String, CaseIterable, Identifiable {
         case .customers: return [.users, .noPlan, .support]
         case .money: return [.subscriptions, .revenue, .payments]
         case .messages: return [.messages, .newsletter, .mail]
-        case .appsServer: return [.status, .crashes, .server, .appUpdate, .downloads]
+        case .appsServer: return [.status, .crashes, .server, .appUpdate, .appStore, .downloads]
         }
     }
 }
@@ -368,6 +370,7 @@ final class Session {
             case "premium", "subscriptions": section = .subscriptions; subscriptionsPage = .premium; return
             case "lifetime": section = .subscriptions; subscriptionsPage = .lifetime; return
             case "appupdate", "update": section = .appUpdate; return
+            case "appstore": section = .appStore; return
             default: break
             }
         }

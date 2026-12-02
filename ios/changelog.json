@@ -2,6 +2,14 @@
  "_info": "Interne changelog van de Beheer-app (BingrBeheer). Alleen zichtbaar in de tab Downloads van het beheer; NOOIT in docs/changelog.json van iptv-ios-appletv of op bingr.online. Nieuwste build bovenaan; per punt type new, improved of fixed en de tekst in nl. Geen persoonsgegevens of geheimen. Notities maken: python3 tools/beheer_notes.py <build>.",
  "builds": [
   {
+   "build": 64,
+   "version": "1.0.0",
+   "date": "2026-12-02",
+   "items": [
+    {"type": "new", "nl": "Nieuw onderdeel App Store (Apps en server): alleen-lezen uit App Store Connect. Versies en reviewstatus per platform (iPhone en iPad, Apple TV, Mac), de nieuwste builds, TestFlight (testers, crashes en feedback), klantreviews met gemiddelde en verdeling, en de producten (abonnementen en Lifetime) met hun status. Ook op het web"}
+   ]
+  },
+  {
    "build": 63,
    "version": "1.0.0",
    "date": "2026-12-02",

@@ -76,6 +76,7 @@ struct SectionContent: View {
         case .crashes: CrashesView()
         case .server: ServerView()
         case .appUpdate: AppUpdateView()
+        case .appStore: AppStoreView()
         case .downloads: DownloadsView()
         case .settings: SettingsView()
         }
