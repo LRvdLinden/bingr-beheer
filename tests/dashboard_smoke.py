@@ -527,6 +527,9 @@ def lifetime_smoke(b, base, errors, calls):
             steps += 1
         else:
             errors.append(f"lifetime: {msg}")
+    # de test gaat uit van een moment vóór de overgang van 1 december 2026: klok van de pagina vast op 20 november (loopt daarna gewoon door)
+    page.clock.install(time=datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc))
+    page.clock.resume()
     page.goto(base + "#lifetime")
     page.wait_for_selector("#tab-lifetime:not(.hidden) #ltStats .kpi", timeout=10000)
     check("Uit" in page.inner_text("#ltState"), "stand niet Uit")
