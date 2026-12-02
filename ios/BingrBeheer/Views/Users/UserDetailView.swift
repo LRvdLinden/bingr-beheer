@@ -386,7 +386,7 @@ struct UserDetailView: View {
                  : "Gratis: 1 tegelijk kijken, 2 apparaten, 1 server, zonder statistieken, nu aan het kijken, Trakt, thema's, Verder kijken, kinderprofielen en OpenSubtitles.")
                 .font(.caption).foregroundStyle(Color.textDim)
             Picker("Abonnement", selection: $planChoice) {
-                ForEach(AccountPlan.options, id: \.key) { Text($0.label).tag($0.key) }
+                ForEach(AccountPlan.options(source: u.plan.source, sandbox: u.sandbox), id: \.key) { Text($0.label).tag($0.key) }
             }
             .pickerStyle(.segmented)
             HStack(spacing: 12) {

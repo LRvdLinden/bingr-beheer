@@ -2324,12 +2324,18 @@
     const src = p.source === "purchase" && p.purchased_at ? purchaseText(p) : p.source ? (PLAN_SOURCE[p.source] || p.source) : "";
     // build 133: aankopen via Stripe (datum, bedrag, status); terugbetalen gaat in het Stripe-dashboard
     const buys = Array.isArray(u.purchases) ? u.purchases.filter((b) => b.status !== "failed") : [];
-    const buyList = buys.length ? `<p class="sub">Aankopen: ${buys.map((b) => esc(`${fmtDate(b.paid_at || b.created_at)} ${euro(b.amount)} (${PURCHASE_STATUS[b.status] || b.status}${b.refunded_at ? " " + fmtDate(b.refunded_at) : ""})`)).join(" · ")}. Terugbetalen in het Stripe-dashboard; het account gaat dan vanzelf naar Gratis.</p>` : "";
+    const isSand = !!(u.sandbox || p.sandbox);
+    const via = (b) => (b.provider === "apple" ? (isSand ? "Apple-sandbox" : "Apple") : "Stripe");
+    const hasStripe = buys.some((b) => b.provider !== "apple");
+    const refundNote = hasStripe ? "Terugbetalen in het Stripe-dashboard; het account gaat dan vanzelf naar Gratis." : isSand ? "Apple-sandbox: er is niet echt betaald." : "Een Apple-aankoop terugbetalen kan alleen Apple zelf (App Store).";
+    const buyList = buys.length ? `<p class="sub">Aankopen: ${buys.map((b) => esc(`${fmtDate(b.paid_at || b.created_at)} ${euro(b.amount)} via ${via(b)} (${PURCHASE_STATUS[b.status] || b.status}${b.refunded_at ? " " + fmtDate(b.refunded_at) : ""})`)).join(" · ")}. ${refundNote}</p>` : "";
+    // het abonnement noemen zoals het echt is: gekocht (Stripe/Apple), Apple-sandbox of gratis gegeven uit het beheer
+    const lifeLabel = isSand ? "Lifetime (Apple-sandbox, niet betaald)" : p.source === "purchase" ? "Lifetime (gekocht)" : "Lifetime (gratis gegeven)";
     return `<section class="plan-box" aria-labelledby="plTitle">
       <h3 id="plTitle">Abonnement ${u.access ? accessChip(u) : planChip(p)}${u.sandbox || p.sandbox ? ' <span class="chip warn">Sandbox</span>' : ""}</h3>${u.sandbox || p.sandbox ? `<p class="sub">Deze toegang komt uit een Apple-testaankoop (sandbox): er is niet voor betaald.${p.sandbox_until || u.sandbox_until ? ` Tijdelijk, tot ${esc(fmtDateTime(p.sandbox_until || u.sandbox_until))}.` : " Intrekken: zet het abonnement hieronder op Gratis."}</p>` : ""}
       <p class="sub">${life ? `Lifetime${src ? ", " + esc(src) : ""}${p.updated_at && p.source !== "purchase" ? " · " + esc(fmtDate(p.updated_at)) : ""}` : "Gratis: 1 tegelijk kijken, 2 apparaten, 1 server, zonder statistieken, nu aan het kijken, Trakt, thema's, Verder kijken, kinderprofielen en OpenSubtitles."}</p>${buyList}
       <form id="planForm" class="plan-form" novalidate>
-        <label>Abonnement<select id="plPlan"><option value="free"${life ? "" : " selected"}>Gratis</option><option value="lifetime"${life ? " selected" : ""}>Lifetime (gratis gegeven)</option></select></label>
+        <label>Abonnement<select id="plPlan"><option value="free"${life ? "" : " selected"}>Gratis</option><option value="lifetime"${life ? " selected" : ""}>${esc(lifeLabel)}</option></select></label>
         <div class="plan-nums">
           <label>Tegelijk kijken <span class="sub" id="plSDef"></span><input id="plStreams" type="number" min="1" max="50" step="1" inputmode="numeric" value="${p.max_streams ?? ""}"></label>
           <label>Apparaten <span class="sub" id="plDDef"></span><input id="plDevices" type="number" min="1" max="200" step="1" inputmode="numeric" value="${p.max_devices ?? ""}"></label>

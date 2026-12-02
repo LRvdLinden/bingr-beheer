@@ -2,6 +2,15 @@
  "_info": "Interne changelog van de Beheer-app (BingrBeheer). Alleen zichtbaar in de tab Downloads van het beheer; NOOIT in docs/changelog.json van iptv-ios-appletv of op bingr.online. Nieuwste build bovenaan; per punt type new, improved of fixed en de tekst in nl. Geen persoonsgegevens of geheimen. Notities maken: python3 tools/beheer_notes.py <build>.",
  "builds": [
   {
+   "build": 62,
+   "version": "1.0.0",
+   "date": "2026-12-02",
+   "items": [
+    {"type": "fixed", "nl": "Omzet, Aankopen in deze periode: een Lifetime-aankoop via Apple stond ten onrechte als Website (Stripe) en als echte betaling. Nu staat hij bij Apple, en een Apple-sandboxaankoop (TestFlight, geen echte betaling) alleen in de modus Test"},
+    {"type": "fixed", "nl": "Account, abonnement: Lifetime heet nu Lifetime (gekocht) of Lifetime (Apple-sandbox, niet betaald) in plaats van altijd gratis gegeven. Het web-beheer doet hetzelfde en noemt bij de aankopen de aanbieder"}
+   ]
+  },
+  {
    "build": 61,
    "version": "1.0.0",
    "date": "2026-12-02",

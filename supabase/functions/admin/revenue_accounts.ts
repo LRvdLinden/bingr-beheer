@@ -8,7 +8,10 @@ export type SubRow = {
   trial_until: string | null; will_renew: boolean | null; mode: string | null;
 };
 export type PayRow = { user_id: string | null; amount: number; currency: string; paid_at: string; mode: string | null; billing_reason: string | null };
-export type LifetimeRow = { user_id: string | null; amount: number; currency: string; paid_at: string | null; status: string };
+export type LifetimeRow = {
+  user_id: string | null; amount: number; currency: string; paid_at: string | null; status: string;
+  provider?: string | null; environment?: string | null;
+};
 export type AccPurchase = {
   at: string; provider: "stripe" | "apple"; kind: "month" | "half" | "year" | "lifetime"; status: string; mode: "live" | "test";
   trial: boolean; renews: boolean | null; amount: number | null; currency: string | null; user_id: string | null;
@@ -29,8 +32,8 @@ function firstPayment(user: string | null, pays: PayRow[], from: number, to: num
 }
 
 /**
- * Aankopen in [from, to): abonnementen die begonnen (started_at, anders created_at), betaalde Lifetime-aankopen via Stripe, in
- * de gekozen modus; nieuwste eerst, hoogstens MAX_ROWS. incomplete = nooit afgerond (geen aankoop).
+ * Aankopen in [from, to): abonnementen die begonnen (started_at, anders created_at), betaalde Lifetime-aankopen (Stripe of Apple; een Apple-aankoop
+ * met omgeving test is een sandbox-aankoop = geen echte betaling), in de gekozen modus; nieuwste eerst, hoogstens MAX_ROWS. incomplete = nooit afgerond (geen aankoop).
  */
 export function accountPurchases(i: { subs: SubRow[]; pays: PayRow[]; lifetime: LifetimeRow[]; from: number; to: number; mode: RevAccMode }): { total: number; items: AccPurchase[] } {
   const out: AccPurchase[] = [];
@@ -47,9 +50,12 @@ export function accountPurchases(i: { subs: SubRow[]; pays: PayRow[]; lifetime: 
   }
   for (const l of i.lifetime) {
     if (l.status !== "paid" || !inRange(l.paid_at, i.from, i.to)) continue;
+    // Apple-aankopen staan ook in billing_purchases (provider apple); environment test = sandbox (TestFlight, App Review)
+    const mode = l.environment === "test" ? "test" : "live";
+    if (!wantMode(mode, i.mode)) continue;
     out.push({
-      at: new Date(Date.parse(String(l.paid_at))).toISOString(), provider: "stripe", kind: "lifetime", status: "paid", mode: "live", trial: false,
-      renews: null, amount: l.amount, currency: l.currency, user_id: l.user_id,
+      at: new Date(Date.parse(String(l.paid_at))).toISOString(), provider: l.provider === "apple" ? "apple" : "stripe", kind: "lifetime",
+      status: "paid", mode, trial: false, renews: null, amount: l.amount, currency: l.currency, user_id: l.user_id,
     });
   }
   out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

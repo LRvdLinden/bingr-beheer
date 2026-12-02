@@ -1151,7 +1151,7 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
         admin.from("premium_subscriptions").select("user_id,provider,plan,status,started_at,created_at,trial_until,will_renew,mode")
           .gte("created_at", new Date(from - 400 * 86_400_000).toISOString()).lt("created_at", t).order("created_at", { ascending: false }).limit(2000),
         admin.from("premium_payments").select("user_id,amount,currency,paid_at,mode,billing_reason").gte("paid_at", f).lt("paid_at", t).limit(2000),
-        admin.from("billing_purchases").select("user_id,amount,currency,paid_at,status").eq("status", "paid").gte("paid_at", f).lt("paid_at", t).limit(2000),
+        admin.from("billing_purchases").select("user_id,amount,currency,paid_at,status,provider,environment").eq("status", "paid").gte("paid_at", f).lt("paid_at", t).limit(2000),
       ]);
       // een ouder schema zonder premium-tabellen: dan alleen wat er wel is (Lifetime); andere fouten zijn echt
       for (const r of [subs, pays, life]) if (r.error && !["42P01", "PGRST205"].includes(String(r.error.code))) throw new Error(r.error.message);

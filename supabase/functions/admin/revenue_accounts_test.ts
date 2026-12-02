@@ -51,6 +51,15 @@ Deno.test("Lifetime via Stripe: alleen betaald in de periode", () => {
   const r = accountPurchases({ ...base, subs: [], lifetime });
   eq(r.items.map((x) => [x.user_id, x.kind, x.amount]), [["x", "lifetime", 499]], "één Lifetime");
 });
+Deno.test("Lifetime via Apple: sandbox is test, Production is live, Stripe blijft Stripe", () => {
+  const row = (o: Record<string, unknown>) => ({ user_id: "a", amount: 4499, currency: "eur", paid_at: "2026-12-02T06:31:00Z", status: "paid", ...o });
+  const lifetime = [row({ user_id: "sand", provider: "apple", environment: "test" }), row({ user_id: "prod", provider: "apple", environment: "live" }),
+    row({ user_id: "web", provider: "stripe", environment: "live" }), row({ user_id: "old" })];
+  const pv = (mode: "live" | "test" | "all") => accountPurchases({ ...base, subs: [], lifetime, mode }).items.map((x) => [x.user_id, x.provider, x.mode]).sort();
+  eq(pv("live"), [["old", "stripe", "live"], ["prod", "apple", "live"], ["web", "stripe", "live"]], "live: geen sandbox");
+  eq(pv("test"), [["sand", "apple", "test"]], "test: alleen sandbox");
+  eq(pv("all").length, 4, "alles");
+});
 Deno.test("verwijderd account blijft zichtbaar zonder koppeling; lijst is begrensd", () => {
   eq(accountPurchases({ ...base, subs: [sub({ user_id: null })] }).items[0].user_id, null, "geen account");
   const many = Array.from({ length: MAX_ROWS + 5 }, (_, n) => sub({ user_id: `u${n}`, started_at: new Date(FROM + n * 1000).toISOString() }));
