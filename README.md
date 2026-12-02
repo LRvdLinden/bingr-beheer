@@ -126,6 +126,7 @@ Grafieken door de tijd, op het web en in de app, in twee vormen: de widget **Gra
 Lifetime-aankopen via Stripe, op het web en in de app (onderdeel *Omzet*; op de iPhone via het menu), met dezelfde bediening als Insights: periode (dag, week, maand, jaar, 7 of 30 dagen; jaar per maand of per week, week per dag of per uur), bladeren met ‹ › en Nu, crosshair met tooltip, series aan/uit.
 
 - **Tegels:** deze maand, vorige maand, dit jaar en totaal: bruto, netto, opbrengst en aantal aankopen.
+- **Aankopen in deze periode** (actie `revenue_accounts`, web en app): per aankoop het account (gemaskeerd e-mailadres, een rij opent het account), de soort (maand-, halfjaar-, jaarabonnement of Lifetime), aanbieder (Stripe of Apple), status en bij Stripe het bedrag; abonnementen op hun begindatum, Lifetime via Stripe op de betaaldatum; volgt periode en modus (Apple-sandbox telt als test); nieuwste eerst, hoogstens 200. Logica en tests: `revenue_accounts.ts` / `revenue_accounts_test.ts`.
 - **Grafieken:** omzet (bruto incl. btw, netto excl. btw, opbrengst; lijnen of staven) en aankopen/terugbetalingen per tijdvak.
 - **Van bruto naar opbrengst** (deze en vorige periode): aankopen, bruto, btw, netto, Stripe-kosten, terugbetaald/chargebacks (excl. btw) en netto opbrengst = netto − Stripe-kosten − terugbetalingen excl. btw. Aankopen tellen op de betaaldatum, terugbetalingen op hun eigen datum.
 - **Verdeling** per betaalmethode (iDEAL, kaart, Apple Pay, Bancontact, …) en per land (alleen landcode).
