@@ -31,6 +31,7 @@ struct DownloadsView: View {
                     .font(.subheadline)
                     .foregroundStyle(Color.textDim)
                 ReleasesCard(latest: latestBuilds)
+                ReleaseAutoCard()
                 if let error, overview == nil {
                     NoticeBanner(text: error)
                 }

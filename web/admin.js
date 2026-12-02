@@ -3200,7 +3200,41 @@
   }
 
   $("dlRefresh").onclick = () => loadDownloads();
+  // ---- automatische releasemelding (build 219): status per platform en de kill-switch ----
+  const RA_STATE = { READY_FOR_SALE: "Ready for Sale", READY_FOR_DISTRIBUTION: "Ready for Distribution", IN_REVIEW: "In review", WAITING_FOR_REVIEW: "Wacht op review",
+    PREPARE_FOR_SUBMISSION: "In voorbereiding", PENDING_DEVELOPER_RELEASE: "Wacht op release", PENDING_APPLE_RELEASE: "Wacht op Apple", REJECTED: "Afgewezen",
+    DEVELOPER_REJECTED: "Ingetrokken", PROCESSING_FOR_APP_STORE: "Wordt verwerkt", ACCEPTED: "Goedgekeurd", READY_FOR_REVIEW: "Klaar voor review" };
+  const RA_WAIT = { ios: "Wacht op iOS", tvos: "Wacht op tvOS", geen_van_beide: "Wacht op iOS en tvOS", versie_verschilt: "iOS en tvOS staan op een andere versie",
+    build_verschilt: "iOS en tvOS hebben een ander buildnummer", build_onbekend: "Buildnummer nog niet op te halen", apple_onbekend: "Apple (App Store Connect) niet bereikbaar of niet gekoppeld", onbekend: "Onbekend" };
+  const raPlat = (name, v) => {
+    if (!v) return `<li><b>${name}</b>: onbekend</li>`;
+    const ready = v.ready_build != null ? `Live: ${esc(v.ready_version || "?")} (build ${v.ready_build})` : "Nog niet live";
+    return `<li><b>${name}</b>: nieuwste versie ${esc(v.version || "?")}, ${esc(RA_STATE[v.state] || v.state || "onbekend")}. ${ready}</li>`;
+  };
+  const raLast = (s) => s ? `${esc(s.version === "0" ? "" : s.version + " ")}build ${s.build}${s.at && s.at > "2000" ? `, ${esc(fmtDateTime(s.at))}` : " (vastgelegd bij het inschakelen)"}${s.devices != null ? `, ${s.devices} apparaten` : ""}${s.duplicate ? ", was al verstuurd" : ""}` : "nog niets gemeld";
+  async function loadReleaseAuto() {
+    const el = $("relAuto");
+    if (!el) return;
+    let r;
+    try { r = await call("release_auto"); } catch (e) { if (e.code !== "auth") el.innerHTML = `<p class="empty">${esc(errText(e))}</p>`; return; }
+    const a = r.apple || {}, g = r.android || {};
+    const lat = g.latest ? `Nieuwste APK in Downloads: ${esc(g.latest.version)} (build ${g.latest.build})` : "Geen APK in Downloads";
+    el.innerHTML = `<p><b>${r.enabled ? "Aan" : "Uit"}</b>${r.quiet_now && r.enabled ? " (nu stille uren: meldingen wachten tot 08:00)" : ""}${r.checked_at ? `. Laatst gecontroleerd ${esc(fmtDateTime(r.checked_at))}` : ""}.</p>
+      <h3>Apple</h3><ul>${raPlat("iOS", a.ios)}${raPlat("tvOS", a.tvos)}</ul>
+      <p class="sub">${a.ready ? `Beide Ready: ${esc(a.ready.version)} (build ${a.ready.build}).` : esc(RA_WAIT[r.waiting] || "Geen nieuwe versie om te melden.")} Laatst gemeld: ${raLast(a.last)}.</p>
+      <h3>Android</h3><p class="sub">${lat}. Laatst gemeld: ${raLast(g.last)}.</p>
+      <div class="form-btns"><button id="relAutoToggle" class="btn ${r.enabled ? "danger" : ""}" type="button">${r.enabled ? "Automatische melding uitzetten" : "Automatische melding aanzetten"}</button></div>`;
+    $("relAutoToggle").onclick = async (ev) => {
+      const b = ev.currentTarget, next = !r.enabled;
+      if (!next && !confirm("Automatische releasemelding uitzetten? Nieuwe versies krijgen dan geen pushmelding meer, tenzij je die zelf verstuurt bij Downloads.")) return;
+      b.disabled = true;
+      try { await call("release_auto_set", { enabled: next }); toast(next ? "Automatische releasemelding staat aan." : "Automatische releasemelding staat uit."); }
+      catch (e) { if (e.code !== "auth") toast(errText(e), true); }
+      loadReleaseAuto();
+    };
+  }
   async function loadDownloads() {
+    loadReleaseAuto();
     loadReleases();
     const el = $("dlList");
     el.innerHTML = '<p class="sub">Laden…</p>';

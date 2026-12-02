@@ -253,6 +253,10 @@
 //                       als platforms.presskit er is (workflow PressKit; teller builds/presskit-stats.json via dl.php, alleen aantallen)
 //                       windows_public: {public_url, stats: {…zelfde vorm, version = build}} | null als platforms.windows er is
 //                       (openbare installer via bingr.online/windows -> dl.php?app=windows; teller builds/windows-stats.json)
+//   release_auto        {token} -> {enabled, quiet_now, checked_at, waiting, apple:{last, ios, tvos, ready}, android:{last, latest}}
+//                       (build 219: automatische releasemelding; app_settings.release_auto; release_watch.ts)
+//   release_auto_set    {token, enabled: boolean} -> {ok, enabled}  (kill-switch)
+//   release_watch       {x-apple-sales-secret} -> {ok, sent, seeded, held, waiting}  (alleen cron, geen token)
 //   build_push          {token, platform: "apple"|"android", file? (standaard de nieuwste)} -> {ok, duplicate, devices, build,
 //                       missing_channels, push} (releasemelding van die build via push: release met PUSH_ADMIN_SECRET; één
 //                       keer per build; niet automatisch, want de stores keuren pas later goed; in admin_audit platform en build)
@@ -326,6 +330,7 @@ import { cleanSetDeletion as noPlanCleanSet, confirmNeeded as noPlanConfirmNeede
 import { APPUPDATE_CALLS, cleanOldPush, cleanSet as appUpdateCleanSet, confirmNeeded as appUpdateConfirm, oldBuildsTemplate, overviewView as appUpdateView } from "./appupdate.ts";
 import { accessFilter, accessTotals, accessView } from "./access.ts";
 import { releasesInput, releasesView } from "./releases.ts";
+import { appleSource, buildView as releaseAutoView, cleanSet as releaseAutoCleanSet, decide as releaseDecide, mergeChannels, recordSent as releaseRecordSent, stateView as releaseStateView } from "./release_watch.ts";
 import { serversFromRow } from "./servers.ts";
 import { streamsView } from "./streams.ts";
 import { buildServer, nowView, parseServer, planRange, serverPlan } from "./server.ts";
@@ -943,6 +948,64 @@ Deno.serve(async (req) => {
   }
 });
 
+// ---- build 219: automatische releasemelding (release_watch.ts; cron bingr-release-watch in iptv-ios-appletv) ----
+// Elke 15 minuten: Apple uit de App Store Connect API (apple-sales, actie release_state: iOS en tvOS beide Ready voor dezelfde
+// versie en build) en Android uit Downloads (manifest). Nieuwere build dan de laatst gemelde = releasemelding via push (actie
+// release; dedup per build). Staat in app_settings.release_auto (kill-switch `enabled`). Alleen versies, builds en aantallen.
+async function appleReleaseState(): Promise<unknown | null> {
+  const secret = env("APPLE_SALES_SECRET"), sr = env("SUPABASE_SERVICE_ROLE_KEY");
+  if (!secret && !sr) return null;
+  const hdr: Record<string, string> = secret ? { "x-apple-sales-secret": secret } : { Authorization: `Bearer ${sr}` };
+  try {
+    const res = await fetch(`${env("SUPABASE_URL").replace(/\/+$/, "")}/functions/v1/apple-sales`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...hdr }, body: JSON.stringify({ action: "release_state" }), signal: AbortSignal.timeout(60000),
+    });
+    if (!res.ok) { await res.body?.cancel().catch(() => {}); console.error("admin", "release_state", `HTTP ${res.status}`); return null; }
+    return await res.json().catch(() => null);
+  } catch (e) {
+    console.error("admin", "release_state", e instanceof Error ? e.name : "fetch");
+    return null;
+  }
+}
+async function androidLatest(): Promise<{ version: string; build: number } | null> {
+  const r = await fetchManifest();
+  return r.ok ? releaseOf(r.manifest.platforms.android ?? null) : null;
+}
+async function loadReleaseAuto() {
+  const { data, error } = await admin.from("app_settings").select("value").eq("key", "release_auto").maybeSingle();
+  if (error) throw new Error(error.message);
+  return releaseStateView(data?.value);
+}
+async function saveReleaseAuto(v: unknown) {
+  const { error } = await admin.from("app_settings").upsert({ key: "release_auto", value: v, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+}
+async function runReleaseWatch(now = new Date()) {
+  const [prev, appleRaw, android] = await Promise.all([loadReleaseAuto(), appleReleaseState(), androidLatest()]);
+  const apple = appleSource(appleRaw);
+  const d = releaseDecide(now, prev, apple, android);
+  let state = d.state;
+  const results: { group: string; build: number; ok: boolean; duplicate?: boolean; devices?: number | null; error?: string }[] = [];
+  for (const c of d.send) {
+    const { status, out } = await pushCall("release", { platform_group: c.group, version: c.version, build: c.build });
+    if (status !== 200) { results.push({ group: c.group, build: c.build, ok: false, error: String(out.error ?? "push_failed").slice(0, 40) }); continue; }
+    const duplicate = out.duplicate === true, devices = typeof out.devices === "number" ? out.devices : null;
+    state = releaseRecordSent(state, c, new Date(), devices, duplicate);
+    results.push({ group: c.group, build: c.build, ok: true, duplicate, devices });
+  }
+  await saveReleaseAuto(state);
+  // de versies bij de downloadknoppen bijhouden (nooit omlaag)
+  try {
+    const { data: rel } = await admin.from("app_settings").select("value").eq("key", "release_channels").maybeSingle();
+    const m = mergeChannels(rel?.value, apple?.ready ?? null, android, now);
+    if (m.changed) await admin.from("app_settings").upsert({ key: "release_channels", value: m.value, updated_at: now.toISOString() });
+  } catch (e) { console.error("admin", "release_channels", e instanceof Error ? e.message : "fout"); }
+  if (results.length || d.seeded.length || d.held) {
+    await audit("release_watch", "cron", null, { sent: results, seeded: d.seeded, held: d.held });
+  }
+  return { ok: true, sent: results, seeded: d.seeded, held: d.held, waiting: state.waiting };
+}
+
 async function handle(req: Request, body: Record<string, unknown>, json: (b: unknown, s?: number) => Response): Promise<Response> {
   const ip = clientIp(req);
   const action = String(body.action ?? "");
@@ -995,6 +1058,13 @@ async function handle(req: Request, body: Record<string, unknown>, json: (b: unk
     };
     await audit("mailtest_account_mails", ip, null, { lang, sent });
     return json({ ok: sent.deleted && sent.blocked && sent.unblocked, sent });
+  }
+
+  if (action === "release_watch") {
+    // cron (pg_cron in iptv-ios-appletv): alleen met het geheim APPLE_SALES_SECRET, nooit met een gebruikerstoken
+    const secret = env("APPLE_SALES_SECRET"), got = req.headers.get("x-apple-sales-secret") ?? "";
+    if (!secret || !sameBytes(await sha256(got), await sha256(secret))) return json({ error: "forbidden" }, 403);
+    return json(await runReleaseWatch());
   }
 
   if (action === "widget_summary") {
@@ -2335,6 +2405,18 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       // teller van de Windows-installer telt per build (dl.php gebruikt het buildnummer als "versie")
       const windows_public = win ? { public_url: WINDOWS_PUBLIC_URL, stats: presskitStatsView(winRaw, win.build == null ? null : String(win.build)) } : null;
       return json({ ready: true, platforms: r.manifest.platforms, updated: r.manifest.updated, release_push, presskit, windows_public });
+    }
+    case "release_auto": {
+      const [st, appleRaw, android] = await Promise.all([loadReleaseAuto(), appleReleaseState(), androidLatest()]);
+      return json(releaseAutoView(new Date(), st, appleRaw, android));
+    }
+    case "release_auto_set": {
+      const c = releaseAutoCleanSet(body);
+      if (!c.ok) return json({ error: c.error }, 400);
+      const st = await loadReleaseAuto();
+      await saveReleaseAuto({ ...st, enabled: c.enabled });
+      await audit("release_auto_set", ip, null, { enabled: c.enabled });
+      return json({ ok: true, enabled: c.enabled });
     }
     case "build_push": {
       // knop "Pushmelding versturen" bij een build van apple of android: releasemelding via de functie push (actie
