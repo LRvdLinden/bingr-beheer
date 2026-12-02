@@ -1567,6 +1567,8 @@
     notes.push(`Apple-commissie ${n1(d.apple.commission)}% van de prijs zonder btw. Apple: ${nf.format(a.count)} verkocht volgens de rapporten, ${nf.format(d.apple.linked)} via de app aan een account gekoppeld (totaal ${nf.format(d.sources.apple.all.count)} / ${nf.format(d.apple.linked_all)}).`);
     const un = d.apple.unconverted_all || [];
     if (un.length) notes.push(`Niet omgerekend (geen koers, telt niet mee): ${un.map((u) => `${u.currency} ${nf.format(u.units)}×${u.refund_units ? ` (−${nf.format(u.refund_units)})` : ""}`).join(", ")}.`);
+    const fxd = Object.entries(d.apple.fx_daily || {});
+    if (fxd.length) notes.push(`Dagkoersen (ECB, per rapportdag; een handmatige koers gaat voor): ${fxd.map(([k, v]) => `${k} ${String(v.eur_per_unit).replace(".", ",")} (${v.date})`).join(", ")}; ${nf.format(d.apple.fx_days || 0)} dagen.`);
     $("revAppleNote").textContent = notes.join(" ");
     // formulieren: standaard de laatste 30 dagen t/m gisteren
     const today = ymdLocal(Date.now());

@@ -1,7 +1,7 @@
 // deno test supabase/functions/admin/apple_revenue_test.ts
 // Omzet: Apple (App Store Connect) naast de website. Alleen verzonnen bedragen; geen gegevens per persoon.
 import {
-  addTotals, appleCsvLines, appleSeries, appleStatusText, appleTotals, cleanAppleRows, cleanCommission, cleanFxInput, cleanSalesRange,
+  addTotals, appleCsvLines, appleSeries, appleStatusText, appleTotals, cleanAppleRows, cleanCommission, cleanFxDaily, cleanFxInput, cleanSalesRange,
   combinedCsv, commissionOf, exVat, mergeApple, refreshView,
 } from "./apple_revenue.ts";
 import { buildRevenue, cleanRows, revenueCsv, revenuePlan, tileRanges, totals } from "./revenue.ts";
@@ -120,4 +120,10 @@ Deno.test("CSV: website en Apple, Apple-regels met afgeleide btw en commissie; n
   ok(rows[0].includes('"kosten (Stripe / Apple-commissie)"') && rows[0].endsWith('"aanbieder";"aantal"'), "kop");
   ok(rows[1].endsWith(';"Website (Stripe)";1'), "website-regel");
   ok(csv.startsWith("﻿"), "BOM voor Excel");
+});
+
+Deno.test("cleanFxDaily: alleen geldige valuta, datum en koers", () => {
+  eq(cleanFxDaily({ USD: { date: "2026-11-03", eur_per_unit: 0.86 }, EUR: { date: "x", eur_per_unit: 1 }, gbp: { date: "2026-11-03", eur_per_unit: 1.1 }, JPY: { date: "2026-11-03", eur_per_unit: 0 } }),
+    { USD: { date: "2026-11-03", eur_per_unit: 0.86 } }, "dagkoersen");
+  eq(cleanFxDaily(null), {}, "leeg");
 });

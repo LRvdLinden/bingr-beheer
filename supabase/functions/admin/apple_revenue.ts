@@ -87,6 +87,8 @@ export type AppleInfo = {
   through: string | null;
   last_run: { at: string | null; action: string | null; ok: number; empty: number; not_ready: number; failed: number } | null;
   commission: number; fx_rates: Record<string, number>;
+  /** laatste dagkoers per valuta (EUR per 1 eenheid) en het aantal dagen met koersen (apple_fx_daily) */
+  fx_daily: Record<string, { date: string; eur_per_unit: number }>; fx_days: number;
   unconverted: AppleTotals["unconverted"]; unconverted_all: AppleTotals["unconverted"];
   linked: number; linked_all: number;
   text: string;
@@ -97,6 +99,16 @@ export type RevenueWithApple = RevenueOut & {
 };
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const ymdOr = (v: unknown) => (typeof v === "string" && YMD.test(v.slice(0, 10)) ? v.slice(0, 10) : null);
+export function cleanFxDaily(v: unknown): Record<string, { date: string; eur_per_unit: number }> {
+  const o = v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
+  const out: Record<string, { date: string; eur_per_unit: number }> = {};
+  for (const [k, x] of Object.entries(o).slice(0, 100)) {
+    const r = x && typeof x === "object" ? x as Record<string, unknown> : {};
+    const n = Number(r.eur_per_unit);
+    if (/^[A-Z]{3}$/.test(k) && typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && Number.isFinite(n) && n > 0) out[k] = { date: r.date, eur_per_unit: n };
+  }
+  return out;
+}
 export function cleanFxView(v: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [k, x] of Object.entries(obj(v)).slice(0, 200)) {
@@ -163,7 +175,7 @@ export function mergeApple(web: RevenueOut, p: RevenuePlan, raw: unknown, now: n
       at: typeof lr.at === "string" ? lr.at : null, action: typeof lr.action === "string" ? lr.action : null,
       ok: pos(lr.ok), empty: pos(lr.empty), not_ready: pos(lr.not_ready), failed: pos(lr.failed),
     } : null,
-    commission, fx_rates: cleanFxView(data.fx_rates),
+    commission, fx_rates: cleanFxView(data.fx_rates), fx_daily: cleanFxDaily(data.fx_daily), fx_days: pos(data.fx_days),
     unconverted: appleT.period.unconverted, unconverted_all: appleT.all.unconverted,
     linked: appleT.period.linked, linked_all: appleT.all.linked,
     text: appleStatusText(opts.configured, through),
