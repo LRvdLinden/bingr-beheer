@@ -1397,6 +1397,37 @@
     $("revPmBy").innerHTML = s.by.length ? `<table class="rev-table"><thead><tr><th>Aanbieder</th><th>Plan</th><th>Actief</th><th>Proef</th><th>Opgezegd</th><th>MRR</th></tr></thead><tbody>${
       s.by.map((r) => `<tr><th scope="row">${r.provider === "apple" ? "Apple" : "Stripe"}</th><td>${esc(PM_PLAN[r.plan] || r.plan)}</td><td>${nf.format(r.active)}</td><td>${nf.format(r.trialing)}</td><td>${nf.format(r.canceled)}</td><td>${esc(euro(r.mrr_cents))}</td></tr>`).join("")}</tbody></table>` : "";
   }
+  // Aankopen in de gekozen periode per account (actie revenue_accounts): abonnementen en Lifetime, nieuwste eerst, hoogstens 200.
+  // Het e-mailadres is gemaskeerd, zoals in Gebruikers; een rij opent het account (openUser).
+  const BUY_KIND = { month: "Maandabonnement", half: "Halfjaarabonnement", year: "Jaarabonnement", lifetime: "Lifetime" };
+  const BUY_STATUS = { trialing: "Proef", active: "Actief", past_due: "Betaling mislukt", grace: "Respijt", canceled: "Opgezegd", expired: "Verlopen", revoked: "Ingetrokken", paid: "Betaald" };
+  let revBuySeq = 0;
+  async function loadRevBuyers() {
+    const seq = ++revBuySeq, rows = $("revBuyersRows"), sub = $("revBuyersSub");
+    rows.innerHTML = '<tr><td colspan="6" class="empty">Laden…</td></tr>';
+    try {
+      const r = await call("revenue_accounts", { period: revp.period, offset: revOffset, ...(revp.mode ? { mode: revp.mode } : {}) });
+      if (seq !== revBuySeq) return;
+      const items = r.items || [];
+      sub.textContent = `${nf.format(r.total)} ${r.total === 1 ? "aankoop" : "aankopen"} in deze periode (${REV_MODE_TEXT[r.mode] || r.mode})${r.total > items.length ? `, de nieuwste ${nf.format(items.length)} getoond` : ""}. Klik op een rij om het account te openen.`;
+      rows.innerHTML = items.map((x) => `<tr${x.user_id ? ` data-id="${esc(x.user_id)}" tabindex="0"` : ""}>
+        <td>${esc(fmtDateTime(x.at))}</td>
+        <td class="em">${x.user_id ? esc(x.email || "(account)") : '<span class="sub">Account verwijderd</span>'}</td>
+        <td>${esc(BUY_KIND[x.kind] || x.kind)}${x.trial ? ' <span class="chip">Proef</span>' : ""}${x.mode === "test" ? ' <span class="chip warn" title="Testmodus of Apple-sandbox: geen echte betaling">Test</span>' : ""}</td>
+        <td>${x.provider === "apple" ? "Apple" : "Website (Stripe)"}</td>
+        <td>${esc(BUY_STATUS[x.status] || x.status)}${x.renews === false && x.status === "active" ? ' <span class="sub">(stopt)</span>' : ""}</td>
+        <td class="num">${x.amount == null ? '<span class="sub">—</span>' : esc(euro(x.amount))}</td></tr>`).join("")
+        || '<tr><td colspan="6" class="empty">Geen aankopen in deze periode.</td></tr>';
+      rows.querySelectorAll("tr[data-id]").forEach((tr) => {
+        tr.onclick = () => openUser(tr.dataset.id);
+        tr.onkeydown = (e) => { if (e.key === "Enter") openUser(tr.dataset.id); };
+      });
+    } catch (e) {
+      if (e.code === "auth" || seq !== revBuySeq) return;
+      sub.textContent = "";
+      rows.innerHTML = `<tr><td colspan="6" class="empty">${esc(errText(e))}</td></tr>`;
+    }
+  }
   async function loadRevenue() {
     loadRevPremium();
     if (!$("revPeriods").childElementCount) { renderRevControls(); renderRevMode(null); }
@@ -1412,6 +1443,7 @@
       if (seq !== revSeq) return;
       revData = d;
       paintRevenue(d);
+      loadRevBuyers();
     } catch (e) {
       if (e.code === "auth" || seq !== revSeq) return;
       const msg = e.code === "revenue_not_configured" ? "Omzet nog niet ingericht: draai de workflow Backend in iptv-ios-appletv." : errText(e);

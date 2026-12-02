@@ -2,6 +2,14 @@
  "_info": "Interne changelog van de Beheer-app (BingrBeheer). Alleen zichtbaar in de tab Downloads van het beheer; NOOIT in docs/changelog.json van iptv-ios-appletv of op bingr.online. Nieuwste build bovenaan; per punt type new, improved of fixed en de tekst in nl. Geen persoonsgegevens of geheimen. Notities maken: python3 tools/beheer_notes.py <build>.",
  "builds": [
   {
+   "build": 61,
+   "version": "1.0.0",
+   "date": "2026-12-02",
+   "items": [
+    {"type": "new", "nl": "Omzet: blok Aankopen in deze periode met per aankoop het account (gemaskeerd e-mailadres), de soort (maand-, halfjaar-, jaarabonnement of Lifetime), de aanbieder (Stripe of Apple), de status en het bedrag; tik op een rij om het account te openen. Volgt de gekozen periode en modus. Ook op het web"}
+   ]
+  },
+  {
    "build": 60,
    "version": "1.0.0",
    "date": "2026-11-30",

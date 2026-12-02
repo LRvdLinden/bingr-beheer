@@ -315,6 +315,11 @@ def answer(req):
         return 200, {"nl": {"subject": "Onderwerp", "body": "Tekst"}, "en": {"subject": "Subject", "body": "Text"}}
     if a == "revenue":
         return 200, REVENUE
+    if a == "revenue_accounts":
+        return 200, {"from": "2026-11-01T00:00:00Z", "to": "2026-12-01T00:00:00Z", "mode": "live", "total": 3, "items": [
+            {"at": "2026-11-20T10:00:00Z", "provider": "stripe", "kind": "year", "status": "active", "mode": "live", "trial": False, "renews": True, "amount": 2999, "currency": "eur", "user_id": "00000000-0000-4000-8000-0000000000a1", "email": "t***t@e***.test"},
+            {"at": "2026-11-12T10:00:00Z", "provider": "apple", "kind": "month", "status": "trialing", "mode": "live", "trial": True, "renews": True, "amount": None, "currency": None, "user_id": "00000000-0000-4000-8000-0000000000a2", "email": "v***n@e***.test"},
+            {"at": "2026-11-02T10:00:00Z", "provider": "stripe", "kind": "lifetime", "status": "paid", "mode": "live", "trial": False, "renews": None, "amount": 499, "currency": "eur", "user_id": None, "email": None}]}
     if a == "apple_sales_refresh":
         APPLE_REFRESH.append((req.get("from"), req.get("to")))
         return 200, {"configured": True, "days": 31, "ok": 20, "empty": 10, "not_ready": 1, "failed": 0, "rows": 40, "through": "2026-11-05", "error": None}
@@ -610,6 +615,11 @@ def revenue_smoke(b, base, errors, calls):
     check("4 via de app aan een account gekoppeld" in note and "JPY" in note, f"gekoppeld en niet omgerekend: {note!r}")
     legend = page.inner_text("#revMoney .ins-series")
     check("Website" in legend and "Apple" in legend, f"reeksen Website en Apple: {legend!r}")
+    page.wait_for_selector("#revBuyersRows tr[data-id]", timeout=10000)
+    buy = page.inner_text("#revBuyers")
+    check("3 aankopen" in buy and "Jaarabonnement" in buy and "Maandabonnement" in buy and "Lifetime" in buy, f"aankopen per account: {buy!r}")
+    check("t***t@e***.test" in buy and "29,99" in buy and "Account verwijderd" in buy and "Proef" in buy, f"account, bedrag, verwijderd, proef: {buy!r}")
+    check(page.locator("#revBuyersRows tr[data-id]").count() == 2, "alleen rijen met een account zijn klikbaar")
     check(page.input_value("#revComm") == "15" and "USD = 0,92" in page.input_value("#revFx"), "commissie en koersen ingevuld")
     page.fill("#revAppleFrom", "2026-01-01")
     page.fill("#revAppleTo", "2026-11-05")

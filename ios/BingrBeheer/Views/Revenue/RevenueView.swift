@@ -252,6 +252,12 @@ struct RevenueView: View {
     private static let moneyKeys = ["gross", "net", "proceeds", "web_gross", "apple_gross"]
     private static let countKeys = ["count", "refund_count"]
     private var wide: Bool { sizeClass == .regular }
+    /// periode, offset en modus voor RevenueBuyersCard (zonder bucket)
+    private var buyersParams: [String: Any?] {
+        var p = state.params
+        p["offset"] = offset
+        return p
+    }
     private var taskKey: String { "\(state.period.rawValue)|\(state.bucket)|\(state.mode.rawValue)|\(offset)|\(revision)" }
 
     var body: some View {
@@ -268,6 +274,7 @@ struct RevenueView: View {
                     if d.empty { emptyCard(d) } else { content(d) }
                     if let a = d.apple { RevenueAppleCard(data: d, apple: a) { revision += 1 } }
                     RevenuePremiumCard(revision: revision)
+                    RevenueBuyersCard(params: buyersParams, revision: revision)
                     basis(d)
                 } else {
                     RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.05)).frame(height: 120)

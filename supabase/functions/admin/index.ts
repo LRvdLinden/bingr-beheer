@@ -51,6 +51,9 @@
 //                       soort, bedrag, btw, kosten, netto, methode en land; geen e-mail, naam, account of Stripe-id)
 //   revenue_backfill    {token} -> {checked, updated, remaining}  (ontbrekende Stripe-kosten ophalen met STRIPE_SECRET_KEY, max. 20
 //                       per keer; 503 billing_unavailable zonder sleutel)
+//   revenue_accounts   {token, period, offset?, mode?} -> {from, to, mode, total, items: [{at, provider: stripe|apple, kind: month|half|year|lifetime,
+//                       status, mode: live|test, trial, renews, amount?, currency?, user_id?, email}]}  (Omzet: welke accounts kochten in de
+//                       periode; nieuwste eerst, hoogstens 200; email gemaskeerd zoals in Gebruikers; revenue_accounts.ts)
 //   revenue_vat_set     {token, rate: 0–50} -> {ok, rate}  (app_settings.revenue_vat: btw-tarief zonder Stripe Tax, standaard 21)
 //   users               {token, q?, page?, page_size?, filter?: "blocked"|"free"|"lifetime"|"custom"|"sandbox"|"access:<soort>"}  (build 194: per account
 //                       `access` (free|legacy_lifetime|lifetime|gifted_lifetime|monthly|half_year|yearly|subscription|unknown), `access_trial`,
@@ -324,6 +327,7 @@ import { serversFromRow } from "./servers.ts";
 import { streamsView } from "./streams.ts";
 import { buildServer, nowView, parseServer, planRange, serverPlan } from "./server.ts";
 import { build as buildInsights, parseQuery as parseInsights, plan as planInsights } from "./insights.ts";
+import { accountPurchases, type AccPurchase, type LifetimeRow, type PayRow, type SubRow } from "./revenue_accounts.ts";
 import {
   buildRevenue, cleanRate, cleanRows, defaultMode, detailsFromPaymentIntent, detailsPatch, isPaymentIntent, parseRevenue, revenueCsv,
   revenuePlan, tileRanges,
@@ -1136,6 +1140,37 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       if (error) throw new Error(error.message);
       if (data === null) return json({ error: "bad_period" }, 400);
       return json(buildRevenue(p, data, now, { mode, stripeTax: stripeTaxOn(), billing }));
+    }
+    case "revenue_accounts": {
+      // Omzet: welke accounts kochten in de periode (revenue_accounts.ts); gemaskeerd e-mailadres, nooit naam of betaal-id
+      const q = parseRevenue(body);
+      if ("error" in q) return json({ error: q.error }, 400);
+      const p = revenuePlan(q, Date.now()), mode = q.mode ?? defaultMode(stripeKey());
+      const from = p.cur[0], to = p.cur[p.cur.length - 1], f = new Date(from).toISOString(), t = new Date(to).toISOString();
+      const [subs, pays, life] = await Promise.all([
+        admin.from("premium_subscriptions").select("user_id,provider,plan,status,started_at,created_at,trial_until,will_renew,mode")
+          .gte("created_at", new Date(from - 400 * 86_400_000).toISOString()).lt("created_at", t).order("created_at", { ascending: false }).limit(2000),
+        admin.from("premium_payments").select("user_id,amount,currency,paid_at,mode,billing_reason").gte("paid_at", f).lt("paid_at", t).limit(2000),
+        admin.from("billing_purchases").select("user_id,amount,currency,paid_at,status").eq("status", "paid").gte("paid_at", f).lt("paid_at", t).limit(2000),
+      ]);
+      // een ouder schema zonder premium-tabellen: dan alleen wat er wel is (Lifetime); andere fouten zijn echt
+      for (const r of [subs, pays, life]) if (r.error && !["42P01", "PGRST205"].includes(String(r.error.code))) throw new Error(r.error.message);
+      const res = accountPurchases({
+        subs: (subs.data ?? []) as SubRow[], pays: (pays.data ?? []) as PayRow[], lifetime: (life.data ?? []) as LifetimeRow[], from, to, mode,
+      });
+      const ids = [...new Set(res.items.map((x) => x.user_id).filter((v): v is string => isUuid(v)))];
+      const emails = new Map<string, string>();
+      for (let i = 0; i < ids.length; i += 10) {
+        await Promise.all(ids.slice(i, i + 10).map(async (id) => {
+          const { data } = await admin.auth.admin.getUserById(id);
+          if (data?.user?.email) emails.set(id, maskEmail(data.user.email));
+        }));
+      }
+      await audit("revenue_accounts", ip, null, { period: q.period, offset: q.offset, mode, total: res.total });
+      return json({
+        from: f, to: t, mode, total: res.total,
+        items: res.items.map((x: AccPurchase) => ({ ...x, email: x.user_id ? emails.get(x.user_id) ?? null : null })),
+      });
     }
     case "revenue_backfill": {
       const key = stripeKey();
