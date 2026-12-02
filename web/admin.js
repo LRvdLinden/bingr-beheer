@@ -144,8 +144,18 @@
   const isCustom = (p) => p.max_streams != null || p.max_devices != null;
   // build 133: bedrag in centen ("€ 4,99") en de laatste aankoop via Stripe (plan.purchased_at/amount/status)
   const euro = (c) => new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" }).format((Number(c) || 0) / 100);
+  // bedrag van een aankoop: euro blijft euro; Apple rekent in de valuta van de koper, dan het bedrag in euro (vaste koers uit
+  // Omzet Apple) met het origineel erbij; zonder koers het bedrag in de eigen valuta, nooit als euro
+  const money = (amount, currency, eur) => {
+    if (amount == null) return "—";
+    const cur = String(currency || "eur").toUpperCase();
+    if (cur === "EUR") return euro(amount);
+    let own;
+    try { own = new Intl.NumberFormat("nl-NL", { style: "currency", currency: cur }).format(amount / 100); } catch { own = `${cur} ${(amount / 100).toFixed(2)}`; }
+    return eur != null ? `${euro(eur)} (${own})` : `${own} (geen koers)`;
+  };
   const PURCHASE_STATUS = { paid: "gekocht", refunded: "terugbetaald", disputed: "chargeback", pending: "betaling onderweg", failed: "mislukt" };
-  const purchaseText = (p) => (p && p.purchased_at ? `${PURCHASE_STATUS[p.status] || "gekocht"} op ${fmtDate(p.purchased_at)}${p.amount != null ? ` voor ${euro(p.amount)}` : ""}` : "");
+  const purchaseText = (p) => (p && p.purchased_at ? `${PURCHASE_STATUS[p.status] || "gekocht"} op ${fmtDate(p.purchased_at)}${p.amount != null ? ` voor ${money(p.amount, p.currency, p.amount_eur)}` : ""}` : "");
   function planChip(raw) {
     const p = planObj(raw), life = p.plan === "lifetime";
     const lim = isCustom(p) ? ` · ${p.max_streams ?? PLAN_DEFAULTS[life ? "lifetime" : "free"].streams} str./${p.max_devices ?? PLAN_DEFAULTS[life ? "lifetime" : "free"].devices} app.` : "";
@@ -1416,7 +1426,7 @@
         <td>${esc(BUY_KIND[x.kind] || x.kind)}${x.trial ? ' <span class="chip">Proef</span>' : ""}${x.mode === "test" ? ' <span class="chip warn" title="Testmodus of Apple-sandbox: geen echte betaling">Test</span>' : ""}</td>
         <td>${x.provider === "apple" ? "Apple" : "Website (Stripe)"}</td>
         <td>${esc(BUY_STATUS[x.status] || x.status)}${x.renews === false && x.status === "active" ? ' <span class="sub">(stopt)</span>' : ""}</td>
-        <td class="num">${x.amount == null ? '<span class="sub">—</span>' : esc(euro(x.amount))}</td></tr>`).join("")
+        <td class="num">${x.amount == null ? '<span class="sub">—</span>' : esc(money(x.amount, x.currency, x.amount_eur))}</td></tr>`).join("")
         || '<tr><td colspan="6" class="empty">Geen aankopen in deze periode.</td></tr>';
       rows.querySelectorAll("tr[data-id]").forEach((tr) => {
         tr.onclick = () => openUser(tr.dataset.id);
@@ -2328,7 +2338,7 @@
     const via = (b) => (b.provider === "apple" ? (isSand ? "Apple-sandbox" : "Apple") : "Stripe");
     const hasStripe = buys.some((b) => b.provider !== "apple");
     const refundNote = hasStripe ? "Terugbetalen in het Stripe-dashboard; het account gaat dan vanzelf naar Gratis." : isSand ? "Apple-sandbox: er is niet echt betaald." : "Een Apple-aankoop terugbetalen kan alleen Apple zelf (App Store).";
-    const buyList = buys.length ? `<p class="sub">Aankopen: ${buys.map((b) => esc(`${fmtDate(b.paid_at || b.created_at)} ${euro(b.amount)} via ${via(b)} (${PURCHASE_STATUS[b.status] || b.status}${b.refunded_at ? " " + fmtDate(b.refunded_at) : ""})`)).join(" · ")}. ${refundNote}</p>` : "";
+    const buyList = buys.length ? `<p class="sub">Aankopen: ${buys.map((b) => esc(`${fmtDate(b.paid_at || b.created_at)} ${money(b.amount, b.currency, b.amount_eur)} via ${via(b)} (${PURCHASE_STATUS[b.status] || b.status}${b.refunded_at ? " " + fmtDate(b.refunded_at) : ""})`)).join(" · ")}. ${refundNote}</p>` : "";
     // het abonnement noemen zoals het echt is: gekocht (Stripe/Apple), Apple-sandbox of gratis gegeven uit het beheer
     const lifeLabel = isSand ? "Lifetime (Apple-sandbox, niet betaald)" : p.source === "purchase" ? "Lifetime (gekocht)" : "Lifetime (gratis gegeven)";
     return `<section class="plan-box" aria-labelledby="plTitle">

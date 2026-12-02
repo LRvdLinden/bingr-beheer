@@ -13,6 +13,17 @@ enum Fmt {
         (Double(cents ?? 0) / 100).formatted(.currency(code: "EUR").locale(nl))
     }
 
+    /// Bedrag van een aankoop: euro blijft euro; Apple rekent in de valuta van de koper, dan het bedrag in euro (vaste koers uit
+    /// Omzet Apple) met het origineel erbij; zonder koers het bedrag in de eigen valuta, nooit als euro.
+    static func money(_ cents: Int?, currency: String?, eur: Int?) -> String {
+        guard let cents else { return "—" }
+        let cur = (currency ?? "eur").uppercased()
+        if cur == "EUR" { return euro(cents) }
+        let own = (Double(cents) / 100).formatted(.currency(code: cur).locale(nl))
+        if let eur { return "\(euro(eur)) (\(own))" }
+        return "\(own) (geen koers)"
+    }
+
     static func date(_ d: Date?) -> String {
         guard let d else { return "—" }
         return d.formatted(.dateTime.day().month(.abbreviated).year().locale(nl))

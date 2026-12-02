@@ -269,12 +269,16 @@ struct AccountPlan: Hashable {
     /// Laatste aankoop via Stripe (build 133): datum, bedrag (centen) en status (paid, refunded, disputed); nil = niet gekocht.
     let purchasedAt: Date?
     let amount: Int?
+    let currency: String?
+    let amountEur: Int?
     let purchaseStatus: String?
 
     init(_ j: JSON) {
         plan = j["plan"].text == "lifetime" ? "lifetime" : "free"
         purchasedAt = j["purchased_at"].date
         amount = j["amount"].int
+        currency = j["currency"].text
+        amountEur = j["amount_eur"].int
         purchaseStatus = j["status"].text
         maxStreams = j["max_streams"].int
         maxDevices = j["max_devices"].int
@@ -295,7 +299,7 @@ struct AccountPlan: Hashable {
     var purchaseText: String? {
         guard let purchasedAt else { return nil }
         let what = purchaseStatus == "refunded" ? "terugbetaald" : purchaseStatus == "disputed" ? "chargeback" : "gekocht"
-        return "\(what) op \(Fmt.date(purchasedAt))" + (amount.map { " voor \(Fmt.euro($0))" } ?? "")
+        return "\(what) op \(Fmt.date(purchasedAt))" + (amount.map { " voor \(Fmt.money($0, currency: currency, eur: amountEur))" } ?? "")
     }
 
     var sourceText: String? {

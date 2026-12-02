@@ -1,6 +1,6 @@
 // deno test supabase/functions/admin/revenue_accounts_test.ts
 // Alleen verzonnen gegevens; geen adressen of echte account-id's.
-import { accountPurchases, MAX_ROWS, type SubRow } from "./revenue_accounts.ts";
+import { accountPurchases, eurCents, MAX_ROWS, type SubRow } from "./revenue_accounts.ts";
 
 const ok = (c: unknown, m: string) => { if (!c) throw new Error(m); };
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`); };
@@ -59,6 +59,15 @@ Deno.test("Lifetime via Apple: sandbox is test, Production is live, Stripe blijf
   eq(pv("live"), [["old", "stripe", "live"], ["prod", "apple", "live"], ["web", "stripe", "live"]], "live: geen sandbox");
   eq(pv("test"), [["sand", "apple", "test"]], "test: alleen sandbox");
   eq(pv("all").length, 4, "alles");
+});
+Deno.test("eurCents: euro blijft, andere valuta met vaste koers, zonder koers null", () => {
+  eq(eurCents(4499, "eur"), 4499); eq(eurCents(4499, null), 4499, "geen valuta = euro");
+  eq(eurCents(19990, "sar", { SAR: 0.25 }), 4998, "SAR met koers");
+  eq(eurCents(4499, "cad", { SAR: 0.25 }), null, "geen koers voor CAD");
+  eq(eurCents(null, "eur"), null);
+  const r = accountPurchases({ ...base, subs: [], mode: "all", fx: { SAR: 0.25 },
+    lifetime: [{ user_id: "a", amount: 19990, currency: "sar", paid_at: "2026-12-02T06:31:00Z", status: "paid", provider: "apple", environment: "test" }] });
+  eq([r.items[0].amount, r.items[0].currency, r.items[0].amount_eur], [19990, "sar", 4998], "origineel blijft, euro erbij");
 });
 Deno.test("verwijderd account blijft zichtbaar zonder koppeling; lijst is begrensd", () => {
   eq(accountPurchases({ ...base, subs: [sub({ user_id: null })] }).items[0].user_id, null, "geen account");

@@ -2,6 +2,14 @@
  "_info": "Interne changelog van de Beheer-app (BingrBeheer). Alleen zichtbaar in de tab Downloads van het beheer; NOOIT in docs/changelog.json van iptv-ios-appletv of op bingr.online. Nieuwste build bovenaan; per punt type new, improved of fixed en de tekst in nl. Geen persoonsgegevens of geheimen. Notities maken: python3 tools/beheer_notes.py <build>.",
  "builds": [
   {
+   "build": 63,
+   "version": "1.0.0",
+   "date": "2026-12-02",
+   "items": [
+    {"type": "fixed", "nl": "Aankopen per account (Omzet en het account zelf): bedragen in een andere valuta dan euro, zoals Apple-aankopen van klanten buiten de eurozone, stonden ten onrechte als euro. Ze worden nu omgerekend naar euro met de vaste koersen van Omzet Apple, met het origineel erbij; zonder koers staat het bedrag in de eigen valuta. Ook op het web"}
+   ]
+  },
+  {
    "build": 62,
    "version": "1.0.0",
    "date": "2026-12-02",

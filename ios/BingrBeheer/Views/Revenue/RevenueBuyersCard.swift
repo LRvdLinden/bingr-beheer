@@ -25,6 +25,8 @@ struct RevenueBuyersCard: View {
         let trial: Bool
         let stopping: Bool
         let amount: Int?
+        let currency: String?
+        let amountEur: Int?
         let userID: String?
         let email: String?
 
@@ -38,6 +40,8 @@ struct RevenueBuyersCard: View {
             trial = j["trial"].bool ?? false
             stopping = j["renews"].bool == false && (j["status"].text == "active")
             amount = j["amount"].int
+            currency = j["currency"].text
+            amountEur = j["amount_eur"].int
             userID = j["user_id"].text
             email = j["email"].text
         }
@@ -98,7 +102,7 @@ struct RevenueBuyersCard: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(b.userID == nil ? "Account verwijderd" : (b.email ?? "(account)")).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(b.amount == nil ? "—" : Fmt.euro(b.amount)).font(.subheadline.monospacedDigit())
+                Text(Fmt.money(b.amount, currency: b.currency, eur: b.amountEur)).font(.subheadline.monospacedDigit())
             }
             HStack(spacing: 6) {
                 Text(b.kindText).font(.caption)

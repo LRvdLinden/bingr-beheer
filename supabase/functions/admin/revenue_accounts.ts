@@ -15,8 +15,23 @@ export type LifetimeRow = {
 export type AccPurchase = {
   at: string; provider: "stripe" | "apple"; kind: "month" | "half" | "year" | "lifetime"; status: string; mode: "live" | "test";
   trial: boolean; renews: boolean | null; amount: number | null; currency: string | null; user_id: string | null;
+  /** het bedrag in eurocent (omgerekend met de vaste koers); null = geen koers voor die valuta */
+  amount_eur?: number | null;
 };
 export const MAX_ROWS = 200;
+
+/**
+ * Bedrag in eurocent. Euro blijft zoals het is; een andere valuta (Apple rekent in de valuta van de koper) gaat met de vaste
+ * koers uit app_settings.fx_rates (EUR per 1 eenheid, zoals bij Omzet Apple). Zonder koers: null (de aanroeper toont dan het
+ * bedrag in de eigen valuta, nooit als euro).
+ */
+export function eurCents(amount: number | null | undefined, currency: string | null | undefined, fx: Record<string, number> = {}): number | null {
+  if (amount === null || amount === undefined || !Number.isFinite(Number(amount))) return null;
+  const cur = String(currency ?? "eur").toUpperCase();
+  if (cur === "EUR") return Math.round(Number(amount));
+  const rate = fx[cur];
+  return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? Math.round(Number(amount) * rate) : null;
+}
 const PLANS = ["month", "half", "year"];
 const when = (s: SubRow) => s.started_at || s.created_at;
 const inRange = (iso: string | null | undefined, from: number, to: number) => {
@@ -35,7 +50,7 @@ function firstPayment(user: string | null, pays: PayRow[], from: number, to: num
  * Aankopen in [from, to): abonnementen die begonnen (started_at, anders created_at), betaalde Lifetime-aankopen (Stripe of Apple; een Apple-aankoop
  * met omgeving test is een sandbox-aankoop = geen echte betaling), in de gekozen modus; nieuwste eerst, hoogstens MAX_ROWS. incomplete = nooit afgerond (geen aankoop).
  */
-export function accountPurchases(i: { subs: SubRow[]; pays: PayRow[]; lifetime: LifetimeRow[]; from: number; to: number; mode: RevAccMode }): { total: number; items: AccPurchase[] } {
+export function accountPurchases(i: { subs: SubRow[]; pays: PayRow[]; lifetime: LifetimeRow[]; from: number; to: number; mode: RevAccMode; fx?: Record<string, number> }): { total: number; items: AccPurchase[] } {
   const out: AccPurchase[] = [];
   for (const s of i.subs) {
     if (!PLANS.includes(s.plan) || s.status === "incomplete") continue;
@@ -46,6 +61,7 @@ export function accountPurchases(i: { subs: SubRow[]; pays: PayRow[]; lifetime: 
       at: new Date(Date.parse(when(s))).toISOString(), provider: s.provider, kind: s.plan as AccPurchase["kind"], status: s.status,
       mode: s.mode === "test" ? "test" : "live", trial: !!s.trial_until && s.status === "trialing", renews: s.will_renew,
       amount: p ? p.amount : null, currency: p ? p.currency : null, user_id: s.user_id,
+      amount_eur: p ? eurCents(p.amount, p.currency, i.fx) : null,
     });
   }
   for (const l of i.lifetime) {
@@ -56,6 +72,7 @@ export function accountPurchases(i: { subs: SubRow[]; pays: PayRow[]; lifetime: 
     out.push({
       at: new Date(Date.parse(String(l.paid_at))).toISOString(), provider: l.provider === "apple" ? "apple" : "stripe", kind: "lifetime",
       status: "paid", mode, trial: false, renews: null, amount: l.amount, currency: l.currency, user_id: l.user_id,
+      amount_eur: eurCents(l.amount, l.currency, i.fx),
     });
   }
   out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

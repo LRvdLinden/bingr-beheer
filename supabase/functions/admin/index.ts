@@ -327,7 +327,7 @@ import { serversFromRow } from "./servers.ts";
 import { streamsView } from "./streams.ts";
 import { buildServer, nowView, parseServer, planRange, serverPlan } from "./server.ts";
 import { build as buildInsights, parseQuery as parseInsights, plan as planInsights } from "./insights.ts";
-import { accountPurchases, type AccPurchase, type LifetimeRow, type PayRow, type SubRow } from "./revenue_accounts.ts";
+import { accountPurchases, type AccPurchase, eurCents, type LifetimeRow, type PayRow, type SubRow } from "./revenue_accounts.ts";
 import {
   buildRevenue, cleanRate, cleanRows, defaultMode, detailsFromPaymentIntent, detailsPatch, isPaymentIntent, parseRevenue, revenueCsv,
   revenuePlan, tileRanges,
@@ -360,7 +360,7 @@ import {
 } from "./premium.ts";
 import { checkImageUrl, type CheckResult, cleanUpload, IMAGE_MAX, isOwnAsset, MAIL_BUCKET, objectName, publicUrl } from "./image.ts";
 import {
-  cleanAppleRows, cleanCommission, cleanFxInput, cleanSalesRange, combinedCsv, commissionOf, mergeApple, refreshView,
+  cleanAppleRows, cleanCommission, cleanFxInput, cleanFxView, cleanSalesRange, combinedCsv, commissionOf, mergeApple, refreshView,
 } from "./apple_revenue.ts";
 import { detailView as crashDetailView, listView as crashListView, parseCrashes } from "./crashes.ts";
 import { mailLogView, parseMailLog } from "./mail_log.ts";
@@ -372,6 +372,12 @@ const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY")
   auth: { autoRefreshToken: false, persistSession: false },
 });
 const TOKEN_TTL_MS = 12 * 3600 * 1000;
+/** Vaste koersen (EUR per 1 eenheid) uit app_settings.fx_rates, dezelfde als bij Omzet Apple; leeg als er geen zijn. */
+async function loadFx(): Promise<Record<string, number>> {
+  const { data, error } = await admin.from("app_settings").select("key,value").eq("key", "fx_rates");
+  if (error) { console.error("admin", "fx_rates", error.code ?? "fout"); return {}; }
+  return cleanFxView((data?.[0] as { value?: unknown } | undefined)?.value);
+}
 
 // ---- abonnementen (zelfde standaarden als supabase/functions/_shared/plans.ts in iptv-ios-appletv) ----
 // build 157: Gratis 2 apparaten (was 8)
@@ -1147,7 +1153,7 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       if ("error" in q) return json({ error: q.error }, 400);
       const p = revenuePlan(q, Date.now()), mode = q.mode ?? defaultMode(stripeKey());
       const from = p.cur[0], to = p.cur[p.cur.length - 1], f = new Date(from).toISOString(), t = new Date(to).toISOString();
-      const [subs, pays, life] = await Promise.all([
+      const [fx, subs, pays, life] = await Promise.all([loadFx(),
         admin.from("premium_subscriptions").select("user_id,provider,plan,status,started_at,created_at,trial_until,will_renew,mode")
           .gte("created_at", new Date(from - 400 * 86_400_000).toISOString()).lt("created_at", t).order("created_at", { ascending: false }).limit(2000),
         admin.from("premium_payments").select("user_id,amount,currency,paid_at,mode,billing_reason").gte("paid_at", f).lt("paid_at", t).limit(2000),
@@ -1156,7 +1162,7 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       // een ouder schema zonder premium-tabellen: dan alleen wat er wel is (Lifetime); andere fouten zijn echt
       for (const r of [subs, pays, life]) if (r.error && !["42P01", "PGRST205"].includes(String(r.error.code))) throw new Error(r.error.message);
       const res = accountPurchases({
-        subs: (subs.data ?? []) as SubRow[], pays: (pays.data ?? []) as PayRow[], lifetime: (life.data ?? []) as LifetimeRow[], from, to, mode,
+        subs: (subs.data ?? []) as SubRow[], pays: (pays.data ?? []) as PayRow[], lifetime: (life.data ?? []) as LifetimeRow[], from, to, mode, fx,
       });
       const ids = [...new Set(res.items.map((x) => x.user_id).filter((v): v is string => isUuid(v)))];
       const emails = new Map<string, string>();
@@ -1416,7 +1422,13 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
         "lifetime_code" in data ? Promise.resolve(codeView(data.lifetime_code, Date.now())) : lifetimeCode(uid)]);
       const devices = Array.isArray(data.devices) ? data.devices.map((d: Record<string, unknown>) =>
         ({ ...d, country: country.devices.find((x) => Date.parse(String(x.created_at)) === Date.parse(String(d.created_at)) && x.name === d.name)?.country ?? null })) : data.devices;
-      return json({ ...data, ...accessView(data), devices, email: maskEmail(data.email), newsletter, servers, country: country.account, lifetime_code });
+      // Apple rekent in de valuta van de koper: bedragen er ook in euro bij (vaste koersen), zodat het beheer nooit een andere valuta als euro toont
+      const fx = await loadFx();
+      const purchases = Array.isArray(data.purchases) ? data.purchases.map((b: Record<string, unknown>) =>
+        ({ ...b, amount_eur: eurCents(b.amount as number, b.currency as string, fx) })) : data.purchases;
+      const plan = data.plan && typeof data.plan === "object" && "amount" in data.plan
+        ? { ...data.plan, amount_eur: eurCents(data.plan.amount, data.plan.currency, fx) } : data.plan;
+      return json({ ...data, ...accessView(data), purchases, plan, devices, email: maskEmail(data.email), newsletter, servers, country: country.account, lifetime_code });
     }
     case "user_email": {
       // het volledige e-mailadres (oog naast het gemaskeerde adres); in het logboek alleen dat het bekeken is
