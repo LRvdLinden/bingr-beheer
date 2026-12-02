@@ -166,6 +166,8 @@ struct UserDetail {
     let block: AccountBlock?
     let blocks: [AccountBlock]
     let plan: AccountPlan
+    /// Toegang uit de Apple-sandbox (`sandbox`): een testaankoop, niet betaald.
+    let sandbox: Bool
     /// Wat het account precies heeft (build 56, `access`).
     let access: AccountAccess
     /// build 167: persoonlijke kortingscode (`lifetime_code`); nil = geen code.
@@ -175,6 +177,7 @@ struct UserDetail {
         id = j["id"].text ?? ""
         lifetimeCode = LifetimeCode(j["lifetime_code"])
         plan = AccountPlan(j["plan"])
+        sandbox = j["sandbox"].bool ?? false
         access = AccountAccess(j)
         email = j["email"].text ?? ""
         firstName = j["first_name"].text
