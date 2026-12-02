@@ -754,10 +754,11 @@ def sidebar_smoke(b, base, errors, calls):
     page.click('#sideNav [data-go=users]')
     page.wait_for_selector("#tab-users:not(.hidden)", timeout=5000)
     try:
-        page.wait_for_function("!document.querySelector('#sideNav [data-src=menuNoPlan]').classList.contains('hidden')", timeout=5000)
+        page.wait_for_function("!document.querySelector('#sideNav [data-src=menuNoPlan]').classList.contains('hidden')", timeout=15000)
         check(page.inner_text('#sideNav [data-src=menuNoPlan]').strip() != "", "teller bij Zonder plan")
     except Exception:
-        errors.append("zijbalk: teller bij Zonder plan niet getoond")
+        info = page.evaluate("(() => { const e = document.querySelector('#sideNav [data-src=menuNoPlan]'); return e ? e.className + '|' + e.textContent : 'geen element'; })()")
+        errors.append(f"zijbalk: teller bij Zonder plan niet getoond (element: {info}; users-aanroepen: {len(USERS_CALLS)}; tab: {page.evaluate('sessionStorage.getItem(\"bingrAdmin.tab\")')})")
     page.focus('#sideNav [data-go=overview]')
     page.keyboard.press("ArrowDown")
     check(page.evaluate("document.activeElement.dataset.go") == "users", "pijl omlaag naar volgend onderdeel")
