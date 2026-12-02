@@ -319,7 +319,7 @@
   const loaded = {};
   // tabs die onder een ander menu-onderdeel hangen: Insights onder Overzicht, Lifetime-only onder Abonnementen
   const MENU_OF = { insights: "overview", lifetime: "premium" };
-  const TABS = ["overview", "insights", "revenue", "lifetime", "premium", "noplan", "appupdate", "users", "support", "messages", "newsletter", "payments", "mail", "server", "status", "crashes", "downloads", "settings"];
+  const TABS = ["overview", "insights", "revenue", "lifetime", "premium", "noplan", "appupdate", "users", "support", "messages", "newsletter", "payments", "appstore", "mail", "server", "status", "crashes", "downloads", "settings"];
   // oude en nieuwe hash-routes (#insights, #premium, #lifetime, #abonnementen, #noplan, #app-update, #<tab>, #support[/n], #crashes)
   const HASH_TAB = { insights: "insights", premium: "premium", abonnementen: "premium", lifetime: "lifetime", "lifetime-only": "lifetime", overzicht: "overview", noplan: "noplan", "zonder-plan": "noplan", "app-update": "appupdate", appupdate: "appupdate" };
   function hashTarget() {
@@ -348,7 +348,7 @@
     curTab = name; markMenu();
     document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${name}`));
     try { sessionStorage.setItem(KEY + ".tab", name); } catch { /* */ }
-    if (!loaded[name]) { loaded[name] = true; ({ overview: loadStats, insights: loadInsightsPage, revenue: loadRevenue, lifetime: loadLifetime, premium: loadPremium, noplan: loadNoPlan, appupdate: loadAppUpdate, users: loadUsers, support: loadTickets, messages: loadPushTab, newsletter: () => { loadNewsletter(); loadMailing(); }, payments: loadPayments, mail: loadMailLog, server: loadServer, status: loadStatus, crashes: loadCrashes, downloads: loadDownloads, settings: loadSettings })[name](); }
+    if (!loaded[name]) { loaded[name] = true; ({ overview: loadStats, insights: loadInsightsPage, revenue: loadRevenue, lifetime: loadLifetime, premium: loadPremium, noplan: loadNoPlan, appupdate: loadAppUpdate, users: loadUsers, support: loadTickets, messages: loadPushTab, newsletter: () => { loadNewsletter(); loadMailing(); }, payments: loadPayments, appstore: loadAppStore, mail: loadMailLog, server: loadServer, status: loadStatus, crashes: loadCrashes, downloads: loadDownloads, settings: loadSettings })[name](); }
   }
 
   function start() {
@@ -3607,6 +3607,87 @@
     $("payNotif").textContent = nn.length ? nn.map(([k, v]) => `${k}: ${nf.format(v)}`).join(" · ") : "Geen meldingen.";
   }
   $("payRun").onclick = () => loadPayments();
+
+  // ---- App Store (actie appstore; alleen lezen uit App Store Connect via de functie apple-sales) ----
+  // Versies en reviewstatus per platform, builds, TestFlight, klantreviews, producten. Geen namen of e-mailadressen.
+  const AS_PLAT = { IOS: "iPhone en iPad", TV_OS: "Apple TV", MAC_OS: "Mac" };
+  const AS_STATE = { READY_FOR_SALE: "In de App Store", READY_FOR_DISTRIBUTION: "In de App Store", IN_REVIEW: "In review", WAITING_FOR_REVIEW: "Wacht op review", PREPARE_FOR_SUBMISSION: "Wordt voorbereid",
+    PENDING_DEVELOPER_RELEASE: "Goedgekeurd, wacht op release", PENDING_APPLE_RELEASE: "Goedgekeurd, Apple geeft vrij", REJECTED: "Afgewezen", METADATA_REJECTED: "Metadata afgewezen",
+    DEVELOPER_REJECTED: "Ingetrokken", REMOVED_FROM_SALE: "Uit de verkoop", DEVELOPER_REMOVED_FROM_SALE: "Door ontwikkelaar uit de verkoop", PROCESSING_FOR_APP_STORE: "Wordt verwerkt",
+    COMPLETE: "Afgerond", COMPLETING: "Wordt afgerond", UNRESOLVED_ISSUES: "Openstaande punten", READY_FOR_REVIEW: "Klaar voor review", SUBMITTING: "Wordt ingediend",
+    APPROVED: "Goedgekeurd", MISSING_METADATA: "Metadata ontbreekt", WAITING_FOR_EXPORT_COMPLIANCE: "Wacht op exportverklaring", VALID: "Gereed", PROCESSING: "Wordt verwerkt",
+    INVALID: "Ongeldig", FAILED: "Mislukt" };
+  const AS_PERIOD = { ONE_WEEK: "1 week", ONE_MONTH: "1 maand", TWO_MONTHS: "2 maanden", THREE_MONTHS: "3 maanden", SIX_MONTHS: "6 maanden", ONE_YEAR: "1 jaar" };
+  const AS_ERR = { asc_forbidden: "geen toegang met deze sleutel", asc_not_found: "niet gevonden", asc_unreachable: "Apple niet bereikbaar", asc_http: "Apple gaf een fout" };
+  const asState = (s) => (s ? AS_STATE[s] || s.toLowerCase().replace(/_/g, " ") : "—");
+  let asBusy = false;
+  async function loadAppStore() {
+    if (asBusy) return;
+    asBusy = true; $("asRun").disabled = true; $("asRun").textContent = "Ophalen…";
+    let r;
+    try { r = await call("appstore", {}); }
+    catch (e) {
+      asBusy = false; $("asRun").disabled = false; $("asRun").textContent = "Vernieuwen";
+      if (e.code === "auth") return;
+      $("asBanner").className = "st-banner down";
+      $("asBanner").innerHTML = `<div><b>Ophalen mislukt</b><span class="sub">${esc(errText(e))}</span></div>`;
+      return;
+    }
+    asBusy = false; $("asRun").disabled = false; $("asRun").textContent = "Vernieuwen";
+    if (!r.configured) {
+      $("asBanner").className = "st-banner degraded";
+      $("asBanner").innerHTML = `<div><b>App Store Connect staat niet aan</b><span class="sub">De GitHub-secrets voor App Store Connect ontbreken (workflow Backend).</span></div>`;
+      return;
+    }
+    $("asWhen").textContent = `Opgehaald op ${fmtDateTime(r.at)}`;
+    const secs = ["app", "versions", "builds", "testflight", "reviews", "products", "analytics"];
+    const bad = secs.filter((k) => r[k] && r[k].ok === false);
+    $("asBanner").className = `st-banner ${bad.length ? "degraded" : "up"}`;
+    $("asBanner").innerHTML = bad.length
+      ? `<div><b>${bad.length === 1 ? "Eén onderdeel" : `${bad.length} onderdelen`} niet opgehaald</b><span class="sub">${esc(bad.map((k) => `${k}: ${AS_ERR[r[k].error] || r[k].error}`).join(" · "))}</span></div>`
+      : `<div><b>Alles opgehaald</b><span class="sub">${esc(r.app?.name || "Bingr")} · ${esc(r.app?.bundle_id || "")}</span></div>`;
+    const tile = (l, v, h = "") => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div><div class="h">${esc(h)}</div></div>`;
+    const rv = r.reviews?.ok ? r.reviews : null, tf = r.testflight?.ok ? r.testflight : null, bd = r.builds?.ok ? r.builds : null;
+    const inReview = (r.versions?.platforms || []).filter((p) => p.state === "IN_REVIEW" || p.state === "WAITING_FOR_REVIEW").length;
+    $("asTiles").innerHTML = tile("Beoordeling", rv && rv.average != null ? `${rv.average.toLocaleString("nl-NL")} ★` : "—", rv ? `${nf.format(rv.total)} reviews` : "")
+      + tile("In review", nf.format(inReview), "platforms")
+      + tile("Nieuwste build", bd?.latest?.[0]?.build || "—", bd ? `${nf.format(bd.total ?? 0)} builds in totaal` : "")
+      + tile("Testers", tf ? nf.format(tf.testers ?? 0) : "—", tf ? `${nf.format((tf.groups || []).length)} groepen` : "TestFlight")
+      + tile("Crashes (TestFlight)", tf ? nf.format(tf.crashes?.total ?? 0) : "—", "ingestuurd door testers")
+      + tile("Feedback (TestFlight)", tf ? nf.format(tf.feedback?.total ?? 0) : "—", "met schermafbeelding");
+    const vp = r.versions?.ok ? r.versions.platforms : [];
+    $("asVersions").innerHTML = vp.map((p) => `<tr><td data-l="Platform">${esc(AS_PLAT[p.platform] || p.platform)}</td><td data-l="Versie">${esc(p.version || "—")}</td>
+      <td data-l="Status in de App Store"><span class="chip${/REJECT/.test(p.state || "") ? " bad" : ""}">${esc(asState(p.state))}</span></td>
+      <td data-l="Laatste reviewinzending">${p.review_state ? `${esc(asState(p.review_state))} · ${esc(fmtDateTime(p.review_submitted))}` : "—"}</td>
+      <td data-l="Aangemaakt">${esc(fmtDateTime(p.created))}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">${r.versions?.ok ? "Geen versies." : esc(AS_ERR[r.versions?.error] || "Niet opgehaald.")}</td></tr>`;
+    $("asBuilds").innerHTML = (bd?.latest || []).slice(0, 15).map((b) => `<tr><td data-l="Build">${esc(b.build || "—")}</td><td data-l="Platform">${esc(AS_PLAT[b.platform] || b.platform || "—")}</td>
+      <td data-l="Versie">${esc(b.version || "—")}</td><td data-l="Geüpload">${esc(fmtDateTime(b.uploaded))}</td>
+      <td data-l="Status"><span class="chip${b.state === "INVALID" || b.state === "FAILED" ? " bad" : ""}">${esc(b.expired ? "Verlopen" : asState(b.state))}</span></td></tr>`).join("")
+      || `<tr><td colspan="5" class="empty">${bd ? "Geen builds." : esc(AS_ERR[r.builds?.error] || "Niet opgehaald.")}</td></tr>`;
+    if (rv) {
+      const d = rv.distribution || {};
+      $("asRating").textContent = `Gemiddeld ${rv.average != null ? rv.average.toLocaleString("nl-NL") : "—"} uit de laatste ${nf.format(rv.sample)} reviews (${nf.format(rv.total)} in totaal) · `
+        + [5, 4, 3, 2, 1].map((k) => `${k}★ ${nf.format(d[k] || 0)}`).join(" · ");
+    } else $("asRating").textContent = AS_ERR[r.reviews?.error] || "Reviews niet opgehaald.";
+    $("asReviews").innerHTML = (rv?.latest || []).map((x) => `<tr><td data-l="Datum">${esc(fmtDateTime(x.created))}</td><td data-l="Land">${esc(x.territory || "—")}</td>
+      <td data-l="Sterren">${esc("★".repeat(x.rating || 0))}</td><td data-l="Review" class="subj"><div class="st">${esc(x.title || "")}</div>${esc(x.body || "")}</td></tr>`).join("")
+      || `<tr><td colspan="4" class="empty">${rv ? "Nog geen reviews." : "Niet opgehaald."}</td></tr>`;
+    $("asTf").textContent = tf ? `Testers: ${nf.format(tf.testers ?? 0)} · groepen: ${(tf.groups || []).map((g) => g.name + (g.internal ? " (intern)" : "")).join(", ") || "—"}` : AS_ERR[r.testflight?.error] || "TestFlight niet opgehaald.";
+    const fb = [...(tf?.crashes?.latest || []).map((x) => ({ ...x, kind: "Crash" })), ...(tf?.feedback?.latest || []).map((x) => ({ ...x, kind: "Feedback" }))]
+      .sort((a, b) => Date.parse(b.created || 0) - Date.parse(a.created || 0)).slice(0, 15);
+    $("asFeedback").innerHTML = fb.map((x) => `<tr><td data-l="Datum">${esc(fmtDateTime(x.created))}</td><td data-l="Soort">${esc(x.kind)}</td><td data-l="Toestel">${esc(x.device || "—")}</td>
+      <td data-l="Systeem">${esc(x.os || "—")}</td><td data-l="Opmerking" class="subj">${esc(x.comment || "")}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">${tf ? "Geen crashes of feedback." : "Niet opgehaald."}</td></tr>`;
+    const pr = r.products?.ok ? r.products : null;
+    $("asProducts").innerHTML = pr
+      ? [...pr.subscriptions.map((p) => ({ id: p.product_id, kind: "Abonnement", per: AS_PERIOD[p.period] || p.period || "—", st: p.state })),
+         ...pr.purchases.map((p) => ({ id: p.product_id, kind: p.type === "NON_CONSUMABLE" ? "Eenmalig (Lifetime)" : p.type || "Aankoop", per: "—", st: p.state }))]
+        .map((p) => `<tr><td data-l="Product-id">${esc(p.id || "—")}</td><td data-l="Soort">${esc(p.kind)}</td><td data-l="Looptijd">${esc(p.per)}</td>
+          <td data-l="Status"><span class="chip${/REMOVED|REJECT/.test(p.st || "") ? " bad" : ""}">${esc(asState(p.st))}</span></td></tr>`).join("")
+      : `<tr><td colspan="4" class="empty">${esc(AS_ERR[r.products?.error] || "Niet opgehaald.")}</td></tr>`;
+    const an = r.analytics?.ok ? r.analytics.requests : [];
+    $("asNote").textContent = `Server-meldingen (V2) ingesteld: ${r.app?.status_url_set ? `ja (versie ${r.app.status_url_version || "?"})` : "nee"} · Analytics-aanvraag: ${an.length ? an.map((a) => a.access + (a.stopped ? " (gestopt)" : "")).join(", ") : "geen"}`;
+  }
+  $("asRun").onclick = () => loadAppStore();
 
   // ---- Verzonden (verzendlogboek; actie mail_log, tabel mail_log in iptv-ios-appletv) ----
   // Wat Bingr per e-mail verstuurd heeft: tijd, bron, ontvanger, onderwerp en of de mailserver de mail aannam. Nooit de inhoud.

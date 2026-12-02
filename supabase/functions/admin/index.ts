@@ -214,6 +214,9 @@
 //   revenue_export      + Apple-regels per dag (bingr_admin_apple_sales_rows) en de kolommen aanbieder en aantal
 //   apple_sales_refresh {token, from, to (YYYY-MM-DD, max. 365 dagen)} -> {configured, days, ok, empty, not_ready, failed, rows, through,
 //                       error?}  (functie apple-sales backfill met het geheim APPLE_SALES_SECRET of de service role; in admin_audit met het bereik)
+//   appstore            {token} -> {configured, at, app, versions, builds, testflight, reviews, products, analytics}; per sectie {ok:true,…} of {ok:false,
+//                       error: asc_forbidden|asc_not_found|asc_unreachable|asc_http}. Alleen lezen uit de App Store Connect API via de functie
+//                       apple-sales (actie connect; zelfde geheim als Omzet Apple). Geen namen of e-mailadressen van testers of recensenten (tab App Store)
 //   revenue_apple_set   {token, fx_rates?: {USD: 0.92, …}, commission?: 0–50} -> {ok, fx_rates, commission}  (app_settings
 //                       fx_rates en apple_commission; vaste koersen, geen externe koers-API)
 //   payments_check      {token} -> {ok, checked_at, verdict: ok|attention, issues:[{level: warn|error, key, nl, en}], days:[{date, apple_sold, apple_new,
@@ -1238,6 +1241,27 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       const v = refreshView(out);
       await audit("apple_sales_refresh", ip, null, { from: r.from, to: r.to, days: v.days, ok: v.ok, empty: v.empty, not_ready: v.not_ready, failed: v.failed, configured: v.configured });
       return json(v);
+    }
+    case "appstore": {
+      const secret = env("APPLE_SALES_SECRET"), sr = env("SUPABASE_SERVICE_ROLE_KEY");
+      if (!secret && !sr) return json({ error: "apple_sales_not_configured" }, 503);
+      const hdr: Record<string, string> = secret ? { "x-apple-sales-secret": secret } : { Authorization: `Bearer ${sr}` };
+      let res: Response;
+      try {
+        res = await fetch(`${env("SUPABASE_URL").replace(/\/+$/, "")}/functions/v1/apple-sales`, {
+          method: "POST", headers: { "Content-Type": "application/json", ...hdr }, body: JSON.stringify({ action: "connect" }), signal: AbortSignal.timeout(100000),
+        });
+      } catch (e) {
+        console.error("admin", "appstore", e instanceof Error ? e.name : "fetch");
+        return json({ error: "apple_sales_unreachable" }, 502);
+      }
+      const out = await res.json().catch(() => null) as Record<string, unknown> | null;
+      if (res.status === 404 && !out?.error) return json({ error: "apple_sales_not_deployed" }, 503);
+      if (res.status === 401 || res.status === 403) return json({ error: "apple_sales_forbidden" }, 502);
+      if (!res.ok || !out) { console.error("admin", "appstore", `HTTP ${res.status}`); return json({ error: "apple_sales_failed" }, 502); }
+      // alleen de bekende secties doorgeven (geen onverwachte velden)
+      const keep = ["configured", "at", "app", "versions", "builds", "testflight", "reviews", "products", "analytics"];
+      return json(Object.fromEntries(keep.filter((k) => k in out).map((k) => [k, out[k]])));
     }
     case "payments_check": {
       // Alleen-lezen controle op misgelopen betalingen (tab Betalingen). Geen persoonsgegevens in antwoord of log.

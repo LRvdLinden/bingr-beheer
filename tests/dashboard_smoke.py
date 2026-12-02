@@ -202,6 +202,21 @@ def mail_log_answer(req):
 PAY_CALLS = []
 
 
+def appstore_answer(req):
+    """Nep-antwoord voor de tab App Store (contract supabase/functions/admin/index.ts, actie appstore); verzonnen gegevens."""
+    return 200, {"configured": True, "at": "2026-12-02T08:00:00Z",
+            "app": {"ok": True, "name": "Bingr", "bundle_id": "nl.example.bingr", "locale": "nl-NL", "status_url_set": True, "status_url_version": "V2"},
+            "versions": {"ok": True, "platforms": [
+                {"platform": "IOS", "version": "1.1.6", "state": "READY_FOR_SALE", "release_type": "MANUAL", "created": "2026-12-01T10:00:00Z", "review_state": "COMPLETE", "review_submitted": "2026-12-01T11:00:00Z"},
+                {"platform": "MAC_OS", "version": "1.1.5", "state": "IN_REVIEW", "release_type": "MANUAL", "created": "2026-11-25T10:00:00Z", "review_state": "IN_REVIEW", "review_submitted": "2026-11-26T10:00:00Z"}]},
+            "builds": {"ok": True, "total": 311, "latest": [{"build": "212", "platform": "IOS", "version": "1.1.6", "uploaded": "2026-12-02T01:00:00Z", "state": "VALID", "expired": False}]},
+            "testflight": {"ok": True, "testers": 240, "groups": [{"name": "INTERN", "internal": True}], "crashes": {"total": 4, "latest": [{"id": "c1", "created": "2026-12-01T09:00:00Z", "device": "AppleTV14,1", "os": "26.1", "platform": "TV_OS", "comment": None}]},
+                           "feedback": {"total": 1, "latest": []}},
+            "reviews": {"ok": False, "error": "asc_forbidden"},
+            "products": {"ok": True, "subscriptions": [{"product_id": "x.monthly", "name": "Maand", "state": "APPROVED", "period": "ONE_MONTH"}], "purchases": [{"product_id": "x.lifetime", "name": "Lifetime", "type": "NON_CONSUMABLE", "state": "APPROVED"}]},
+            "analytics": {"ok": True, "requests": [{"access": "ONGOING", "stopped": False}]}}
+
+
 def payments_answer(req):
     """Nep-antwoord voor de tab Betalingen (contract supabase/functions/admin/payments_check.ts); verzonnen cijfers, geen personen."""
     PAY_CALLS.append(req)
@@ -301,6 +316,8 @@ def answer(req):
         return appupdate_answer(req)
     if str(a).startswith("no_plan_"):
         return noplan_answer(req)
+    if a == "appstore":
+        return appstore_answer(req)
     if a == "payments_check":
         return payments_answer(req)
     if a == "users":
@@ -676,7 +693,7 @@ def menu_smoke(b, base, errors, calls):
     labels = page.eval_on_selector_all('#appMenu [role=group]', "els => els.map(e => document.getElementById(e.getAttribute('aria-labelledby')).textContent)")
     check(labels == ["Klanten", "Abonnementen en geld", "Berichten", "Apps en server"], f"kopjes: {labels}")
     items = page.eval_on_selector_all('#appMenu [data-go]', "els => els.map(e => e.dataset.go)")
-    check(items == ["overview", "users", "noplan", "support", "premium", "revenue", "payments", "messages", "newsletter", "mail", "status", "crashes", "server", "appupdate", "downloads", "settings"], f"volgorde: {items}")
+    check(items == ["overview", "users", "noplan", "support", "premium", "revenue", "payments", "messages", "newsletter", "mail", "status", "crashes", "server", "appupdate", "appstore", "downloads", "settings"], f"volgorde: {items}")
     check(page.get_attribute('#appMenu [data-go=overview]', "aria-current") == "page", "Overzicht gemarkeerd")
     page.click('#appMenu [data-go=noplan]')
     page.wait_for_selector("#tab-noplan:not(.hidden)", timeout=5000)
@@ -741,7 +758,7 @@ def sidebar_smoke(b, base, errors, calls):
     check(labels == ["Klanten", "Abonnementen en geld", "Berichten", "Apps en server"], f"kopjes: {labels}")
     items = page.eval_on_selector_all('#sideNav [data-go]', "els => els.map(e => e.dataset.go)")
     menu = page.eval_on_selector_all('#appMenu [data-go]', "els => els.map(e => e.dataset.go)")
-    check(items == menu and len(items) == 16, f"zelfde onderdelen als het menu: {items}")
+    check(items == menu and len(items) == 17, f"zelfde onderdelen als het menu: {items}")
     check(page.eval_on_selector_all('[id]', "els => els.length - new Set(els.map(e => e.id)).size") == 0, "geen dubbele id's")
     check(page.get_attribute('#sideNav [data-go=overview]', "aria-current") == "page", "Overzicht gemarkeerd")
     check(page.evaluate("getComputedStyle(document.querySelector('#sideNav .menu-label')).textTransform") == "uppercase", "kopjes in hoofdletters")
@@ -851,6 +868,39 @@ def mail_smoke(b, base, errors, calls):
     page.fill("#mailSearch", "voorbeeld")
     page.wait_for_timeout(900)
     check(MAIL_LOG_CALLS and MAIL_LOG_CALLS[-1].get("q") == "voorbeeld", f"zoeken: {MAIL_LOG_CALLS[-1:]}")
+    page.close()
+    return steps
+
+
+def appstore_smoke(b, base, errors, calls):
+    """Tab App Store: tegels, versies met reviewstatus, een mislukt onderdeel (reviews) laat de rest staan."""
+    page = b.new_page(viewport={"width": 1280, "height": 900})
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
+    page.route("**/functions/v1/admin", lambda r: route_to(r, calls))
+    page.add_init_script("""
+      const exp = new Date(Date.now() + 3600e3).toISOString();
+      sessionStorage.setItem('bingrAdmin', JSON.stringify({ token: 'smoke', expires_at: exp }));
+      sessionStorage.setItem('bingrAdmin.tab', 'appstore');
+    """)
+    steps = 0
+    def check(cond, msg):
+        nonlocal steps
+        if cond:
+            steps += 1
+        else:
+            errors.append(f"app store: {msg}")
+    page.goto(base + "#appstore")
+    page.wait_for_selector("#tab-appstore:not(.hidden) #asVersions tr td[data-l]", timeout=10000)
+    check("onderdeel niet opgehaald" in page.inner_text("#asBanner") and "geen toegang" in page.inner_text("#asBanner"), f"banner: {page.inner_text('#asBanner')!r}")
+    check(page.eval_on_selector_all("#asTiles .kpi", "els => els.length") == 6, "tegels")
+    v = page.inner_text("#asVersions")
+    check("iPhone en iPad" in v and "In de App Store" in v and "Mac" in v and "In review" in v, f"versies: {v!r}")
+    check("212" in page.inner_text("#asBuilds") and "Gereed" in page.inner_text("#asBuilds"), "builds")
+    check("AppleTV14,1" in page.inner_text("#asFeedback") and "Crash" in page.inner_text("#asFeedback"), "crashes")
+    check("x.monthly" in page.inner_text("#asProducts") and "1 maand" in page.inner_text("#asProducts") and "Lifetime" in page.inner_text("#asProducts"), "producten")
+    check("geen toegang" in page.inner_text("#asRating"), "reviews mislukt, rest blijft")
+    check("ja (versie V2)" in page.inner_text("#asNote"), "server-meldingen")
     page.close()
     return steps
 
@@ -1067,6 +1117,7 @@ def main():
         side_steps = sidebar_smoke(b, base, errors, calls)
         mail_steps = mail_smoke(b, base, errors, calls)
         pay_steps = payments_smoke(b, base, errors, calls)
+        as_steps = appstore_smoke(b, base, errors, calls)
         np_steps = noplan_smoke(b, base, errors, calls)
         au_steps = appupdate_smoke(b, base, errors, calls)
         b.close()
@@ -1084,6 +1135,7 @@ def main():
     print(f"Zijbalk OK: {side_steps} stappen (zichtbaar op 1280px, hamburger op 390px, kopjes, navigatie, teller, toetsenbord, geen horizontale scroll)")
     print(f"Crashes OK: {cr_steps} stappen (lijst, filters, details met stack, opgelost in build N)")
     print(f"Betalingen OK: {pay_steps} stappen (uitslag, afwijkingen, tegels, ontbrekende betaling, dagen, meldingen, opnieuw controleren)")
+    print(f"App Store OK: {as_steps} stappen")
     print(f"Zonder plan OK: {np_steps} stappen (aantallen, standaard uit, aanzetten met bevestiging, uitzetten)")
     print(f"App-update OK: {au_steps} stappen (standaard uit, nieuwste, aanzetten met bevestiging, oude builds met bevestiging)")
     print(f"Verzonden OK: {mail_steps} stappen (lijst, teller, bronfilter, filter mislukt, zoeken)")

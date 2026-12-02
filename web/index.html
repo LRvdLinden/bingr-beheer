@@ -67,6 +67,7 @@
         <button class="menu-it" type="button" role="menuitem" data-go="crashes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5h.01"/></svg><span>Crashes</span><span id="menuCrashBadge" class="tab-badge hidden"></span></button>
         <button class="menu-it" type="button" role="menuitem" data-go="server"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg><span>Server</span></button>
         <button class="menu-it" type="button" role="menuitem" data-go="appupdate"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v9M8 12.5l4 4 4-4"/></svg><span>App-update</span></button>
+        <button class="menu-it" type="button" role="menuitem" data-go="appstore"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 3.6L18 7.3l-3 2.9.7 4.1L12 12.3 8.3 14.3l.7-4.1-3-2.9 4.2-.7z"/><path d="M5 19h14"/></svg><span>App Store</span></button>
         <button class="menu-it" type="button" role="menuitem" data-go="downloads"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v9M8 12.5l4 4 4-4"/></svg><span>Downloads</span></button>
       </div>
       <div class="menu-sep" role="separator"></div>
@@ -685,6 +686,52 @@
       </div>
       <h2 class="pay-h">Apple-meldingen (3 dagen)</h2>
       <div id="payNotif" class="sub"></div>
+    </section>
+
+    <section id="tab-appstore" class="tab hidden">
+      <div class="row-head"><div><h1>App Store</h1><p id="asWhen" class="sub"></p></div>
+        <div class="head-btns"><button id="asRun" class="btn small">Vernieuwen</button></div></div>
+      <p class="sub">Alleen lezen, rechtstreeks uit App Store Connect (zelfde sleutel als Omzet Apple): versies en reviewstatus, builds, TestFlight, klantreviews en producten. Er wordt niets aangepast en er staan geen namen of e-mailadressen van testers of recensenten bij.</p>
+      <div id="asBanner" class="st-banner" aria-live="polite"></div>
+      <div id="asTiles" class="kpis pay-tiles"></div>
+      <h2 class="pay-h">Versies en review</h2>
+      <div class="table-wrap">
+        <table class="users">
+          <thead><tr><th>Platform</th><th>Versie</th><th>Status in de App Store</th><th>Laatste reviewinzending</th><th>Aangemaakt</th></tr></thead>
+          <tbody id="asVersions"></tbody>
+        </table>
+      </div>
+      <h2 class="pay-h">Nieuwste builds</h2>
+      <div class="table-wrap">
+        <table class="users">
+          <thead><tr><th>Build</th><th>Platform</th><th>Versie</th><th>Geüpload</th><th>Status</th></tr></thead>
+          <tbody id="asBuilds"></tbody>
+        </table>
+      </div>
+      <h2 class="pay-h">Klantreviews</h2>
+      <div id="asRating" class="sub"></div>
+      <div class="table-wrap">
+        <table class="users">
+          <thead><tr><th>Datum</th><th>Land</th><th>Sterren</th><th>Review</th></tr></thead>
+          <tbody id="asReviews"></tbody>
+        </table>
+      </div>
+      <h2 class="pay-h">TestFlight: crashes en feedback</h2>
+      <div id="asTf" class="sub"></div>
+      <div class="table-wrap">
+        <table class="users">
+          <thead><tr><th>Datum</th><th>Soort</th><th>Toestel</th><th>Systeem</th><th>Opmerking</th></tr></thead>
+          <tbody id="asFeedback"></tbody>
+        </table>
+      </div>
+      <h2 class="pay-h">Producten</h2>
+      <div class="table-wrap">
+        <table class="users">
+          <thead><tr><th>Product-id</th><th>Soort</th><th>Looptijd</th><th>Status</th></tr></thead>
+          <tbody id="asProducts"></tbody>
+        </table>
+      </div>
+      <p id="asNote" class="sub"></p>
     </section>
 
     <section id="tab-mail" class="tab hidden">
