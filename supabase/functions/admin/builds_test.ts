@@ -210,3 +210,11 @@ Deno.test("windows: openbare teller in de toegestane paden, token en weergave pe
   const v = presskitStatsView({ total: 5, by_version: { "140": 3, "139": 2 }, by_day: {} }, "140", NOW);
   ok(v !== null && v.total === 5 && v.version_total === 3 && v.days.length === 30, "weergave per build");
 });
+
+Deno.test("track: eigen platform voor de BingrTrack-APK, los van android", async () => {
+  const { isBuildPlatform, isReleasePushPlatform } = await import("./builds.ts");
+  ok(isBuildPlatform("track") && isBuildPlatform("android"), "platforms");
+  ok(isValidBuildPath("track/Bingr-Track-1.0.0-build16.apk"), "pad");
+  ok(!isValidBuildPath("track/../key.php") && !isValidBuildPath("Track/x.apk"), "ongeldig");
+  ok(!isReleasePushPlatform("track"), "geen releasemelding voor Track");
+});

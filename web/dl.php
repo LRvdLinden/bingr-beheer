@@ -114,33 +114,43 @@ function stream_part(string $path, int $start, int $len): void {
 }
 
 // nette 404-pagina (HTML) voor een openbare download die er (nog) niet is; stijl in dl.css (CSP: geen inline styles)
-function not_found_page(): void {
+function not_found_page(string $app = 'windows'): void {
   http_response_code(404);
   header('Content-Type: text/html; charset=utf-8');
   if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'HEAD') exit;
+  $track = $app === 'track';
+  $title = $track ? 'BingrTrack voor Android' : 'Bingr voor Windows';
   echo '<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-    . '<meta name="robots" content="noindex, nofollow"><title>Bingr voor Windows · nog niet beschikbaar</title>'
+    . '<meta name="robots" content="noindex, nofollow"><title>' . $title . ' · nog niet beschikbaar</title>'
     . '<link rel="icon" href="favicon.png"><link rel="stylesheet" href="dl.css"></head><body><main class="nf">'
-    . '<img src="app-icon.png" alt="" width="72" height="72">'
-    . '<h1>Bingr voor Windows komt eraan</h1>'
-    . '<p>De Windows-installer staat nog niet klaar. Kijk later nog eens, of kijk nu al in je browser.</p>'
-    . '<p class="en" lang="en">Bingr for Windows is on its way. The installer isn\'t ready yet: check back later, or watch in your browser now.</p>'
-    . '<p class="btns"><a class="btn" href="https://bingr.online/web/">Kijk in je browser</a><a class="btn ghost" href="https://bingr.online/#download">Naar bingr.online</a></p>'
-    . '</main></body></html>';
+    . '<img src="app-icon.png" alt="" width="72" height="72">';
+  if ($track) {
+    echo '<h1>BingrTrack voor Android komt eraan</h1>'
+      . '<p>De APK staat nog niet klaar. Kijk later nog eens, of gebruik BingrTrack nu al in je browser.</p>'
+      . '<p class="en" lang="en">BingrTrack for Android is on its way. The APK isn\'t ready yet: check back later, or use BingrTrack in your browser now.</p>'
+      . '<p class="btns"><a class="btn" href="https://track.bingr.online/app.html">Open in je browser</a><a class="btn ghost" href="https://track.bingr.online/">Naar BingrTrack</a></p>';
+  } else {
+    echo '<h1>Bingr voor Windows komt eraan</h1>'
+      . '<p>De Windows-installer staat nog niet klaar. Kijk later nog eens, of kijk nu al in je browser.</p>'
+      . '<p class="en" lang="en">Bingr for Windows is on its way. The installer isn\'t ready yet: check back later, or watch in your browser now.</p>'
+      . '<p class="btns"><a class="btn" href="https://bingr.online/web/">Kijk in je browser</a><a class="btn ghost" href="https://bingr.online/#download">Naar bingr.online</a></p>';
+  }
+  echo '</main></body></html>';
   exit;
 }
 
 // openbare downloads zonder token: de nieuwste APK (testversie), de nieuwste Windows-installer (testversie) en de nieuwste presskit
 if (isset($_GET['app'])) {
   $app = (string)$_GET['app'];
-  if ($app !== 'android' && $app !== 'presskit' && $app !== 'windows') out(400, ['error' => 'bad_app']);
+  if ($app !== 'android' && $app !== 'presskit' && $app !== 'windows' && $app !== 'track') out(400, ['error' => 'bad_app']);
   $man = is_file($dir . '/manifest.json') ? json_decode((string)file_get_contents($dir . '/manifest.json'), true) : null;
   $entry = is_array($man) && is_array($man['platforms'][$app] ?? null) ? $man['platforms'][$app] : [];
   $file = (string)($entry['file'] ?? '');
-  $ext = ['android' => 'apk', 'presskit' => 'zip', 'windows' => 'exe'][$app];
+  $ext = ['android' => 'apk', 'track' => 'apk', 'presskit' => 'zip', 'windows' => 'exe'][$app];
   $missing = !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.' . $ext . '$/', $file) || strpos($file, '..') !== false
     || !is_file($dir . '/' . $app . '/' . $file);
   if ($missing && $app === 'windows') not_found_page();
+  if ($missing && $app === 'track') not_found_page('track');
   if ($missing) out(404, ['error' => 'not_found']);
   $path = $dir . '/' . $app . '/' . $file;
   $sha = (string)($entry['sha256'] ?? '');
@@ -155,7 +165,7 @@ if (isset($_GET['app'])) {
     stream_part($path, $start, $len);
     exit;
   }
-  if ($app === 'android') {
+  if ($app === 'android' || $app === 'track') {
     @set_time_limit(0);
     while (ob_get_level() > 0) ob_end_clean();
     header('Content-Type: application/vnd.android.package-archive');
@@ -187,7 +197,7 @@ $p = $raw === false ? null : json_decode($raw, true);
 $now = time();
 if (!is_array($p) || !is_int($p['e'] ?? null) || $p['e'] < $now || $p['e'] > $now + 900) out(403, ['error' => 'expired']);
 $f = (string)($p['f'] ?? '');
-if (!preg_match('#^(manifest\.json|presskit-stats\.json|windows-stats\.json|(apple|android|android-aab|windows|beheer|presskit)/[A-Za-z0-9][A-Za-z0-9._-]{0,150})$#', $f) || strpos($f, '..') !== false) {
+if (!preg_match('#^(manifest\.json|presskit-stats\.json|windows-stats\.json|(apple|android|android-aab|track|windows|beheer|presskit)/[A-Za-z0-9][A-Za-z0-9._-]{0,150})$#', $f) || strpos($f, '..') !== false) {
   out(400, ['error' => 'bad_file']);
 }
 $path = $dir . '/' . $f;

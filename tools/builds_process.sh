@@ -15,10 +15,11 @@ srv_put(){ ftps_run "mkdir -p -f \"$(srv_dir)/$(dirname "$2")\"; put \"$1\" -o \
 srv_rm(){ ftps_try "rm -f \"$(srv_dir)/$1\"" >/dev/null 2>&1 || true; }
 
 # android-aab = Android App Bundle voor Google Play (zelfde build als de APK, eigen map en branch inbox-android-aab)
+# track = Android-APK van BingrTrack (repo bingr-track), eigen map en branch inbox-track; overschrijft nooit de Bingr-APK
 # windows = installer (.exe) van Bingr voor Windows (repo bingr-windows), branch inbox-windows
 # Samsung TV (tizen) en LG TV (webos) worden niet meer ondersteund: geen inbox-branches meer verwerken; hun oude pakketten
 # blijven op de server staan, maar gaan in het manifest naar "retired" (niet in Downloads, geen downloadlink).
-PLATS="apple android android-aab windows beheer"
+PLATS="apple android android-aab track windows beheer"
 RETIRED_PLATS="tizen webos"
 
 builds_init(){
