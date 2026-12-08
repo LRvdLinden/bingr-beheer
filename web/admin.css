@@ -1168,3 +1168,20 @@ button.ins-s:hover:not(:disabled){background:#ffffff12;border-color:#ffffff26}
   .ins-bar{top:20px}
   .compose-grid>.panel:last-child{top:24px}
 }
+
+/* ---- build 226: tab BingrTV ---- */
+.btv-table td{vertical-align:top}
+.btv-table .u-mail{display:block;font-weight:400;color:var(--sec);font-size:13px}
+.btv-files .sub{display:block;margin:0;word-break:break-all;font-size:13px}
+.btv-act{white-space:nowrap}
+.btv-act .btn{margin:2px 4px 2px 0}
+.btv-days{margin:0;min-width:150px}
+.btv-bars{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.btv-bars li{display:grid;grid-template-columns:minmax(120px,240px) minmax(0,1fr) minmax(150px,auto);align-items:center;gap:12px;font-size:14px}
+.btv-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e2e2e2}
+.btv-b{height:8px;border-radius:4px;background:#ffffff14;overflow:hidden}
+.btv-f{display:block;height:100%;width:0;background:var(--red);border-radius:4px}
+.btv-v{color:var(--sec);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.btv-days-chart{display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.btv-col{flex:1;min-width:2px;height:2%;background:var(--red);border-radius:2px 2px 0 0}
+@media (max-width:760px){.btv-bars li{grid-template-columns:1fr;gap:4px}.btv-v{text-align:left}}

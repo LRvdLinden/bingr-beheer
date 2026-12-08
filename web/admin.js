@@ -102,6 +102,11 @@
     apple_sales_not_deployed: "De functie apple-sales staat nog niet op de server (workflow Backend in iptv-ios-appletv).",
     apple_sales_unreachable: "De functie apple-sales reageert niet. Probeer een kleiner bereik.", apple_sales_forbidden: "De functie admin mag apple-sales niet starten (geheim APPLE_SALES_SECRET).",
     apple_sales_failed: "Apple-omzet bijwerken is mislukt.", asc_key_invalid: "De App Store Connect-sleutel (.p8) is ongeldig.", bad_bucket: "Deze resolutie past niet bij de periode.", bad_mode: "Ongeldige keuze.",
+    // build 226: BingrTV
+    bad_title: "Vul een titel in (hoogstens 120 tekens).", bad_description: "De beschrijving is ongeldig of te lang (hoogstens 2000 tekens).",
+    bad_sort: "De volgorde moet een heel getal zijn tussen -100000 en 100000.", bad_video: "De video-link is ongeldig.", bad_cover: "De cover-link is ongeldig.",
+    bad_video_hd: "De 1080p-link is ongeldig.", bad_days: "Ongeldige periode.",
+    bingrtv_not_configured: "De sleutel BINGRTV_KEY staat nog niet op de server (GitHub-secret in iptv-ios-appletv, workflow Backend).",
     // build 97
     invalid_token: "Ongeldige of verlopen link.", unknown_action: "Onbekende actie (vernieuw de pagina; het dashboard is misschien bijgewerkt).",
     bad_priority: "Ongeldige prioriteit.", rate_limited: "Te veel verzoeken achter elkaar. Wacht een minuut en probeer het opnieuw.",
@@ -319,7 +324,7 @@
   const loaded = {};
   // tabs die onder een ander menu-onderdeel hangen: Insights onder Overzicht, Lifetime-only onder Abonnementen
   const MENU_OF = { insights: "overview", lifetime: "premium" };
-  const TABS = ["overview", "insights", "revenue", "lifetime", "premium", "noplan", "appupdate", "users", "support", "messages", "newsletter", "payments", "appstore", "mail", "server", "status", "crashes", "downloads", "settings"];
+  const TABS = ["overview", "insights", "revenue", "lifetime", "premium", "noplan", "appupdate", "bingrtv", "users", "support", "messages", "newsletter", "payments", "appstore", "mail", "server", "status", "crashes", "downloads", "settings"];
   // oude en nieuwe hash-routes (#insights, #premium, #lifetime, #abonnementen, #noplan, #app-update, #<tab>, #support[/n], #crashes)
   const HASH_TAB = { insights: "insights", premium: "premium", abonnementen: "premium", lifetime: "lifetime", "lifetime-only": "lifetime", overzicht: "overview", noplan: "noplan", "zonder-plan": "noplan", "app-update": "appupdate", appupdate: "appupdate" };
   function hashTarget() {
@@ -348,7 +353,7 @@
     curTab = name; markMenu();
     document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${name}`));
     try { sessionStorage.setItem(KEY + ".tab", name); } catch { /* */ }
-    if (!loaded[name]) { loaded[name] = true; ({ overview: loadStats, insights: loadInsightsPage, revenue: loadRevenue, lifetime: loadLifetime, premium: loadPremium, noplan: loadNoPlan, appupdate: loadAppUpdate, users: loadUsers, support: loadTickets, messages: loadPushTab, newsletter: () => { loadNewsletter(); loadMailing(); }, payments: loadPayments, appstore: loadAppStore, mail: loadMailLog, server: loadServer, status: loadStatus, crashes: loadCrashes, downloads: loadDownloads, settings: loadSettings })[name](); }
+    if (!loaded[name]) { loaded[name] = true; ({ overview: loadStats, insights: loadInsightsPage, revenue: loadRevenue, lifetime: loadLifetime, premium: loadPremium, noplan: loadNoPlan, appupdate: loadAppUpdate, bingrtv: loadBingrTV, users: loadUsers, support: loadTickets, messages: loadPushTab, newsletter: () => { loadNewsletter(); loadMailing(); }, payments: loadPayments, appstore: loadAppStore, mail: loadMailLog, server: loadServer, status: loadStatus, crashes: loadCrashes, downloads: loadDownloads, settings: loadSettings })[name](); }
   }
 
   function start() {
@@ -2814,6 +2819,124 @@
     }));
   }
   $("auRefresh").onclick = loadAppUpdate;
+
+  // ---- build 226: BingrTV (bingrtv_list, bingrtv_save, bingrtv_delete, bingrtv_check, bingrtv_stats) ----
+  // Alleen adressen op https://bingrtv.bingr.online; de server controleert alles opnieuw. Breedtes van balken via element.style (strikte CSP).
+  const BTV_REASON = {
+    bad_url: "Plak een volledig https-adres van bingrtv.bingr.online.", bad_host: "Alleen bestanden op bingrtv.bingr.online.",
+    bad_path: "Het pad is niet toegestaan (geen .., query, #, poort of vreemde tekens).", bad_extension: "Verkeerd bestandstype (video: .mp4; cover: .jpg, .png of .webp).",
+    same_file: "De 1080p-video moet een ander bestand zijn dan de hoofdvideo.",
+  };
+  const BTV_FILE = {
+    ok: "bereikbaar", not_found: "niet gevonden (404)", forbidden: "geweigerd (403): controleer of bingrtv.key op de hosting gelijk is aan BINGRTV_KEY",
+    bad_type: "verkeerd bestandstype", empty: "leeg bestand", error: "onverwacht antwoord", unreachable: "niet bereikbaar", invalid: "ongeldig adres",
+  };
+  const btvErrText = (x) => (x.code && /^bad_(video|cover|video_hd)$/.test(x.code) ? `${errText(x)} ${BTV_REASON[x.body?.reason] || ""}`.trim() : errText(x));
+  const btvDur = (sec) => { const m = Math.round((sec || 0) / 60); return m < 60 ? `${nf.format(m)} min` : `${nf.format(Math.floor(m / 60))} u ${m % 60} min`; };
+  const btvSize = (b) => (b == null ? "" : b >= 1e9 ? `${(b / 1e9).toFixed(2).replace(".", ",")} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
+  const btvHost = (u) => String(u || "").replace(/^https:\/\/bingrtv\.bingr\.online\//, "");
+  let btvItems = [];
+  const btvForm = () => $("btvForm");
+  function btvOpen(it) {
+    $("btvFormTitle").textContent = it ? "Item wijzigen" : "Nieuw item";
+    $("btvId").value = it?.id || ""; $("btvTitle").value = it?.title || ""; $("btvDesc").value = it?.description || "";
+    $("btvVideo").value = it?.video || ""; $("btvCover").value = it?.cover || ""; $("btvHd").value = it?.videoHd || "";
+    $("btvSort").value = it ? String(it.sort) : "100"; $("btvVisible").checked = it ? it.visible : true;
+    $("btvErr").textContent = ""; $("btvCheckOut").textContent = "";
+    btvForm().classList.remove("hidden"); $("btvTitle").focus(); btvForm().scrollIntoView({ block: "nearest" });
+  }
+  const btvClose = () => { btvForm().classList.add("hidden"); };
+  const btvBody = () => ({
+    title: $("btvTitle").value, description: $("btvDesc").value, video: $("btvVideo").value.trim(), cover: $("btvCover").value.trim(),
+    videoHd: $("btvHd").value.trim(), sort: $("btvSort").value.trim() === "" ? 100 : $("btvSort").value.trim(), visible: $("btvVisible").checked,
+  });
+  function btvRender() {
+    const el = $("btvList");
+    if (!btvItems.length) { el.innerHTML = '<p class="sub">Nog geen items. Kies Nieuw item om de eerste op te voeren.</p>'; return; }
+    el.innerHTML = `<div class="srv-table"><table class="users btv-table"><thead><tr><th>Titel</th><th>Bestanden</th><th>Volgorde</th><th>Status</th><th>Sessies</th><th>Kijktijd</th><th></th></tr></thead><tbody>${btvItems.map((i) => `<tr data-id="${esc(i.id)}">
+      <td class="em">${esc(i.title)}${i.description ? `<span class="u-mail">${esc(i.description.slice(0, 90))}${i.description.length > 90 ? "…" : ""}</span>` : ""}</td>
+      <td class="btv-files"><span class="sub">${esc(btvHost(i.video))}</span>${i.videoHd ? `<span class="sub">HD: ${esc(btvHost(i.videoHd))}</span>` : ""}<span class="sub">Cover: ${esc(btvHost(i.cover))}</span></td>
+      <td>${nf.format(i.sort)}</td>
+      <td><span class="chip ${i.visible ? "" : "warn"}">${i.visible ? "Zichtbaar" : "Verborgen"}</span></td>
+      <td>${nf.format(i.plays)}</td><td>${esc(btvDur(i.seconds))}</td>
+      <td class="btv-act"><button class="btn small ghost" type="button" data-btv-edit="${esc(i.id)}">Wijzig</button>
+        <button class="btn small ghost" type="button" data-btv-vis="${esc(i.id)}">${i.visible ? "Verberg" : "Toon"}</button>
+        <button class="btn small ghost" type="button" data-btv-del="${esc(i.id)}">Verwijder</button></td></tr>`).join("")}</tbody></table></div>`;
+    const by = (id) => btvItems.find((x) => x.id === id);
+    el.querySelectorAll("[data-btv-edit]").forEach((b) => (b.onclick = () => btvOpen(by(b.dataset.btvEdit))));
+    el.querySelectorAll("[data-btv-vis]").forEach((b) => (b.onclick = async () => {
+      const i = by(b.dataset.btvVis);
+      b.disabled = true;
+      try {
+        await call("bingrtv_save", { id: i.id, title: i.title, description: i.description, video: i.video, cover: i.cover, videoHd: i.videoHd || "", sort: i.sort, visible: !i.visible });
+        toast(i.visible ? "Item verborgen." : "Item zichtbaar."); loadBingrTV();
+      } catch (x) { if (x.code !== "auth") toast(btvErrText(x), true); b.disabled = false; }
+    }));
+    el.querySelectorAll("[data-btv-del]").forEach((b) => (b.onclick = async () => {
+      const i = by(b.dataset.btvDel);
+      if (!confirm(`Item “${i.title}” verwijderen?\n\nDe sessies (kijkcijfers) van dit item gaan mee. De bestanden op de hosting blijven staan. Dit kan niet ongedaan worden gemaakt.`)) return;
+      b.disabled = true;
+      try { await call("bingrtv_delete", { id: i.id }); toast("Item verwijderd."); loadBingrTV(); }
+      catch (x) { if (x.code !== "auth") toast(btvErrText(x), true); b.disabled = false; }
+    }));
+  }
+  function btvBars(rows, labelOf, total) {
+    if (!rows.length) return '<p class="sub">Nog geen sessies.</p>';
+    const max = Math.max(1, ...rows.map((r) => r.seconds));
+    return `<ul class="btv-bars">${rows.map((r) => `<li><span class="btv-l">${esc(labelOf(r))}</span><span class="btv-b"><span class="btv-f" data-w="${Math.round((r.seconds / max) * 100)}"></span></span><span class="btv-v">${esc(btvDur(r.seconds))} · ${nf.format(r.sessions)} ${r.sessions === 1 ? "sessie" : "sessies"}</span></li>`).join("")}</ul>`;
+  }
+  const BTV_SURFACE = { live: "Live TV", series: "Series" };
+  const BTV_PLATFORM = { ios: "iPhone", ipados: "iPad", tvos: "Apple TV", macos: "Mac", android: "Android", androidtv: "Android TV", web: "Web", windows: "Windows" };
+  async function loadBingrTVStats() {
+    const el = $("btvStats");
+    let s;
+    try { s = await call("bingrtv_stats", { days: Number($("btvDays").value) }); } catch (e) { if (e.code !== "auth") el.innerHTML = `<p class="err">${esc(errText(e))}</p>`; return; }
+    const tile = (l, v, h = "") => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div><div class="h">${esc(h)}</div></div>`;
+    const days = s.byDay.slice(-120);
+    const maxDay = Math.max(1, ...days.map((d) => d.seconds));
+    el.innerHTML = `<div class="lt-kpis">${tile("Kijktijd", btvDur(s.totals.seconds), `${nf.format(Math.round(s.totals.seconds / 3600))} uur totaal`)}${tile("Sessies", nf.format(s.totals.sessions))}${tile("Video’s bekeken", nf.format(s.totals.items))}${tile("Apparaatsoorten", nf.format(s.totals.devices))}</div>
+      ${s.truncated ? '<p class="lt-warn" role="note">Veel sessies: alleen de oudste 50.000 van deze periode zijn meegeteld. Kies een kortere periode.</p>' : ""}
+      <h3>Per scherm</h3>${btvBars(s.bySurface, (r) => BTV_SURFACE[r.surface] || r.surface)}
+      <h3>Per platform</h3>${btvBars(s.byPlatform, (r) => BTV_PLATFORM[r.platform] || r.platform)}
+      <h3>Per apparaat (top 25)</h3>${btvBars(s.byDevice, (r) => r.device)}
+      <h3>Per video</h3>${btvBars(s.byItem, (r) => `${r.title || "(verwijderd)"} — Live ${nf.format(r.live)}, Series ${nf.format(r.series)}`)}
+      <h3>Per dag</h3>${days.length ? `<div class="btv-days-chart" role="img" aria-label="Kijktijd per dag">${days.map((d) => `<span class="btv-col" data-h="${Math.round((d.seconds / maxDay) * 100)}" title="${esc(d.day)}: ${esc(btvDur(d.seconds))}, ${nf.format(d.sessions)} sessies"></span>`).join("")}</div>
+        <p class="sub">${esc(days[0].day)} t/m ${esc(days[days.length - 1].day)} (Nederlandse tijd)${s.byDay.length > days.length ? ", laatste 120 dagen" : ""}.</p>` : '<p class="sub">Nog geen sessies.</p>'}`;
+    // breedtes en hoogtes via element.style (de strikte CSP staat geen style-attributen toe)
+    el.querySelectorAll(".btv-f").forEach((n) => { n.style.width = `${n.dataset.w}%`; });
+    el.querySelectorAll(".btv-col").forEach((n) => { n.style.height = `${Math.max(2, Number(n.dataset.h))}%`; });
+  }
+  async function loadBingrTV() {
+    $("btvList").innerHTML = '<p class="sub">Laden…</p>';
+    try { btvItems = (await call("bingrtv_list")).items; } catch (e) { if (e.code !== "auth") $("btvList").innerHTML = `<p class="err">${esc(errText(e))}</p>`; return; }
+    btvRender();
+    loadBingrTVStats();
+  }
+  $("btvRefresh").onclick = loadBingrTV;
+  $("btvNew").onclick = () => btvOpen(null);
+  $("btvCancel").onclick = btvClose;
+  $("btvDays").onchange = loadBingrTVStats;
+  $("btvCheck").onclick = async () => {
+    const b = btvBody(), out = $("btvCheckOut"), btn = $("btvCheck");
+    out.textContent = "Controleren…"; btn.disabled = true;
+    try {
+      const r = await call("bingrtv_check", { video: b.video, cover: b.cover, videoHd: b.videoHd });
+      const line = (name, c) => (c ? `${name}: ${BTV_FILE[c.status] || c.status}${c.status === "invalid" ? ` (${BTV_REASON[c.reason] || c.reason})` : ""}${c.bytes != null && c.status === "ok" ? `, ${btvSize(c.bytes)}` : ""}` : "");
+      out.textContent = [line("Video", r.video), line("Cover", r.cover), line("1080p", r.videoHd)].filter(Boolean).join(" · ");
+      out.classList.toggle("lt-warn", !r.ok);
+    } catch (x) { if (x.code !== "auth") out.textContent = errText(x); }
+    finally { btn.disabled = false; }
+  };
+  btvForm().addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const err = $("btvErr"), btn = $("btvSave"), id = $("btvId").value;
+    err.textContent = ""; btn.disabled = true;
+    try {
+      await call("bingrtv_save", { ...(id ? { id } : {}), ...btvBody() });
+      toast(id ? "Item bijgewerkt." : "Item toegevoegd."); btvClose(); loadBingrTV();
+    } catch (x) { if (x.code !== "auth") err.textContent = btvErrText(x); }
+    finally { btn.disabled = false; }
+  });
 
   // aanvulling 1: aankopen zonder account (purchases_unclaimed); per aankoop alleen status, bedrag, datum en aanbieder
   const PROVIDER = { stripe: "Website (Stripe)", apple: "Apple" };

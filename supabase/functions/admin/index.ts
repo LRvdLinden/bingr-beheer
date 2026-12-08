@@ -238,6 +238,20 @@
 //                       detail -> {group, reports:[{…, stack}]} | 404 not_found  (bingr_admin_crash_detail)
 //                       resolve -> {ok, status}  (bingr_admin_crash_resolve; in admin_audit met de signature en de build)
 //                       Oud schema zonder de functies: 503 server_not_configured. Nooit hashes of inhoud in een log.
+//   ---- Build 226: BingrTV (bingrtv.ts / bingrtv_test.ts; tabellen bingrtv_items en bingrtv_events in iptv-ios-appletv, docs hosting: bingrtv-hosting/) ----
+//   bingrtv_list        {token} -> {items:[{id, title, description, video, cover, videoHd|null, visible, sort, plays, seconds, createdAt}]}
+//                       (alle items, ook verborgen; sort oplopend, dan created_at aflopend; video/cover/videoHd = volledige URL op
+//                       bingrtv.bingr.online ZONDER handtekening; plays = aantal sessies, seconds = som) | 503 server_not_configured
+//   bingrtv_save        {token, id?, title, description?, video, cover, videoHd?, visible, sort} -> {ok, id}  (maakt of wijzigt; alleen https://
+//                       bingrtv.bingr.online/…: 400 {error: bad_title|bad_description|bad_visible|bad_sort|bad_id|bad_video|bad_cover|bad_video_hd,
+//                       reason?: bad_url|bad_host|bad_path|bad_extension|same_file}; onbekend id 404 not_found. In admin_audit id en of het nieuw is.)
+//   bingrtv_delete      {token, id} -> {ok} | 404 not_found  (sessies van het item gaan mee: on delete cascade; bestanden op de hosting blijven staan)
+//   bingrtv_check       {token, video, cover, videoHd?} -> {ok, video:{status, bytes?, type?}, cover:{…}, videoHd?:{…}}  status: ok|not_found|forbidden|
+//                       bad_type|empty|error|unreachable|invalid (+reason). Via Range 0-0 op een ondertekende link van 2 minuten (BINGRTV_KEY);
+//                       forbidden = de sleutel op de hosting wijkt af. 503 bingrtv_not_configured zonder sleutel. Max. 30 per 10 min per IP.
+//   bingrtv_stats       {token, days: 7|30|90|365|0 (= alles), standaard 30} -> {totals:{sessions, seconds, items, devices}, bySurface:[{surface: live|series,
+//                       sessions, seconds}], byPlatform:[…], byDevice:[{device, sessions, seconds}] (top 25), byItem:[{id, title, sessions, seconds, live,
+//                       series}], byDay:[{day: "YYYY-MM-DD" (Amsterdam), sessions, seconds}], truncated} (alleen aantallen; nooit account of IP)
 //   releases_get        {token}           -> {releases:{apple:{live, beta}, android:{live, beta}, updatedAt}}
 //   releases_set        {token, releases:{apple:{live:{version, build, date?}|null, beta:{version, build, date?, label}|null},
 //                       android:{…}}} -> {ok, releases} | 400 {error:"bad_releases", field}  (app_settings.release_channels:
@@ -372,6 +386,8 @@ import {
 } from "./apple_revenue.ts";
 import { detailView as crashDetailView, listView as crashListView, parseCrashes } from "./crashes.ts";
 import { mailLogView, parseMailLog } from "./mail_log.ts";
+import { aggregateStats, cleanSave as btvCleanSave, fileCheck as btvFileCheck, isId as btvIsId, listView as btvListView, MAX_EVENT_ROWS, parseCheck as btvParseCheck, parseStats as btvParseStats, statsSince as btvStatsSince, totalsMap as btvTotals, type EventRow, type FileCheck, type ItemDbRow } from "./bingrtv.ts";
+import { signedUrl as btvSignedUrl } from "../_shared/bingrtv.ts";
 import { buildPaymentsCheck, type FunnelRow, stripePaidFrom } from "./payments_check.ts";
 
 const SITE = Deno.env.get("BINGR_SITE") ?? "https://bingr.online";
@@ -1854,6 +1870,84 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       if (!r.ok) return json({ error: r.error }, r.status);
       await audit("purchase_assign", ip, a.user_id, { purchase_id: a.purchase_id });
       return json({ ok: true, plan: "lifetime" });
+    }
+    case "bingrtv_list": {
+      const { data, error } = await admin.from("bingrtv_items")
+        .select("id,title,description,video_path,cover_path,video_hd_path,visible,sort,created_at")
+        .order("sort", { ascending: true }).order("created_at", { ascending: false }).limit(1000);
+      if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+      if (error) throw new Error(error.message);
+      const t = await admin.rpc("bingr_admin_bingrtv_totals");
+      if (t.error && t.error.code !== "PGRST202") throw new Error(t.error.message);   // oud schema zonder de functie: totalen 0
+      return json(btvListView((data ?? []) as ItemDbRow[], btvTotals(t.error ? [] : t.data)));
+    }
+    case "bingrtv_save": {
+      const r = btvCleanSave(body);
+      if (!r.ok) return json({ error: r.error, ...(r.reason ? { reason: r.reason } : {}) }, 400);
+      const { id, ...v } = r.value;
+      if (id) {
+        const { data, error } = await admin.from("bingrtv_items").update({ ...v, updated_at: new Date().toISOString() }).eq("id", id).select("id");
+        if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+        if (error) throw new Error(error.message);
+        if (!data?.length) return json({ error: "not_found" }, 404);
+        await audit("bingrtv_save", ip, null, { id, created: false, visible: v.visible });
+        return json({ ok: true, id });
+      }
+      const { data, error } = await admin.from("bingrtv_items").insert(v).select("id").single();
+      if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+      if (error) throw new Error(error.message);
+      await audit("bingrtv_save", ip, null, { id: data.id, created: true, visible: v.visible });
+      return json({ ok: true, id: data.id });
+    }
+    case "bingrtv_delete": {
+      if (!btvIsId(body.id)) return json({ error: "bad_id" }, 400);
+      const id = (body.id as string).toLowerCase();
+      const { data, error } = await admin.from("bingrtv_items").delete().eq("id", id).select("id");
+      if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+      if (error) throw new Error(error.message);
+      if (!data?.length) return json({ error: "not_found" }, 404);
+      await audit("bingrtv_delete", ip, null, { id });
+      return json({ ok: true });
+    }
+    case "bingrtv_check": {
+      const key = env("BINGRTV_KEY").trim();
+      if (key.length < 32) return json({ error: "bingrtv_not_configured" }, 503);
+      if (!(await rateOk(`admin-bingrtv-check:${ip}`, 30, 600))) return json({ error: "rate_limited", retry_after: 600 }, 429);
+      const { paths, invalid } = btvParseCheck(body);
+      const exp = Math.floor(Date.now() / 1000) + 120;
+      const out: Record<string, FileCheck> = {};
+      for (const [f, reason] of Object.entries(invalid)) out[f] = { status: "invalid", reason };
+      await Promise.all(Object.entries(paths).map(async ([f, path]) => {
+        const kind = f === "cover" ? "cover" : "video";
+        try {
+          const r = await fetch(await btvSignedUrl(key, path, exp), { headers: { Range: "bytes=0-0" }, redirect: "manual", signal: AbortSignal.timeout(8000) });
+          await r.body?.cancel();
+          out[f] = btvFileCheck(kind, r.status, { contentRange: r.headers.get("content-range"), contentLength: r.headers.get("content-length"), contentType: r.headers.get("content-type") });
+        } catch (_e) { out[f] = { status: "unreachable" }; }   // nooit de link of de fout loggen: de link bevat de handtekening
+      }));
+      const all = Object.values(out);
+      return json({ ok: all.length > 0 && all.every((c) => c.status === "ok"), ...out });
+    }
+    case "bingrtv_stats": {
+      const q = btvParseStats(body);
+      if ("error" in q) return json({ error: q.error }, 400);
+      const now = Date.now(), since = btvStatsSince(q.days, now);
+      const rows: EventRow[] = [];
+      let truncated = false;
+      for (let from = 0; ; from += 1000) {
+        let qb = admin.from("bingrtv_events").select("item_id,surface,platform,device,seconds,created_at").order("created_at", { ascending: true }).order("session", { ascending: true }).range(from, from + 999);
+        if (since) qb = qb.gte("created_at", since);
+        const { data, error } = await qb;
+        if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+        if (error) throw new Error(error.message);
+        rows.push(...((data ?? []) as EventRow[]));
+        if ((data?.length ?? 0) < 1000) break;
+        if (rows.length >= MAX_EVENT_ROWS) { truncated = true; break; }
+      }
+      const { data: items, error: ie } = await admin.from("bingrtv_items").select("id,title").limit(1000);
+      if (ie) throw new Error(ie.message);
+      const titles = Object.fromEntries(((items ?? []) as { id: string; title: string }[]).map((i) => [i.id, i.title]));
+      return json(aggregateStats(rows, titles, q.days, now, truncated));
     }
     case "releases_get": {
       const { data, error } = await admin.from("app_settings").select("value").eq("key", "release_channels").maybeSingle();

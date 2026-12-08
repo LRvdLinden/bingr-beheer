@@ -310,8 +310,50 @@ def appupdate_answer(req):
     return 200, view()
 
 
+BTV = {"items": [
+    {"id": "00000000-0000-4000-8000-0000000000a1", "title": "Noorse Kerst Lodge", "description": "Drie uur gezellig.", "video": "https://bingrtv.bingr.online/noorse/film_4K.mp4",
+     "cover": "https://bingrtv.bingr.online/noorse/cover.jpg", "videoHd": "https://bingrtv.bingr.online/noorse/film_1080.mp4", "visible": True, "sort": 10,
+     "plays": 12, "seconds": 36000, "createdAt": "2026-12-01T10:00:00Z"}], "saves": [], "deletes": [], "checks": 0}
+
+
+def bingrtv_answer(req):
+    """bingrtv_* (bingrtv.ts): verzonnen items en cijfers; de validatie van de echte functie staat in bingrtv_test.ts."""
+    a = req.get("action")
+    if a == "bingrtv_list":
+        return 200, {"items": BTV["items"]}
+    if a == "bingrtv_save":
+        if not str(req.get("video", "")).startswith("https://bingrtv.bingr.online/"):
+            return 400, {"error": "bad_video", "reason": "bad_host"}
+        BTV["saves"].append(req)
+        if req.get("id"):
+            for i in BTV["items"]:
+                if i["id"] == req["id"]:
+                    i.update(visible=req["visible"], title=req["title"])
+            return 200, {"ok": True, "id": req["id"]}
+        BTV["items"].append({"id": "00000000-0000-4000-8000-0000000000b2", "title": req["title"], "description": req.get("description") or "", "video": req["video"], "cover": req["cover"],
+                             "videoHd": req.get("videoHd") or None, "visible": req["visible"], "sort": int(req["sort"]), "plays": 0, "seconds": 0, "createdAt": "2026-12-08T10:00:00Z"})
+        return 200, {"ok": True, "id": "00000000-0000-4000-8000-0000000000b2"}
+    if a == "bingrtv_delete":
+        BTV["deletes"].append(req.get("id"))
+        BTV["items"] = [i for i in BTV["items"] if i["id"] != req.get("id")]
+        return 200, {"ok": True}
+    if a == "bingrtv_check":
+        BTV["checks"] += 1
+        return 200, {"ok": False, "video": {"status": "ok", "bytes": 4294967296, "type": "video/mp4"}, "cover": {"status": "not_found"}}
+    if a == "bingrtv_stats":
+        return 200, {"totals": {"sessions": 12, "seconds": 36000, "items": 1, "devices": 2},
+                     "bySurface": [{"surface": "live", "sessions": 8, "seconds": 30000}, {"surface": "series", "sessions": 4, "seconds": 6000}],
+                     "byPlatform": [{"platform": "tvos", "sessions": 10, "seconds": 33000}, {"platform": "ios", "sessions": 2, "seconds": 3000}],
+                     "byDevice": [{"device": "Apple TV 4K", "sessions": 10, "seconds": 33000}],
+                     "byItem": [{"id": "00000000-0000-4000-8000-0000000000a1", "title": "Noorse Kerst Lodge", "sessions": 12, "seconds": 36000, "live": 8, "series": 4}],
+                     "byDay": [{"day": "2026-12-07", "sessions": 5, "seconds": 10000}, {"day": "2026-12-08", "sessions": 7, "seconds": 26000}], "truncated": False}
+    return 400, {"error": "unknown_action"}
+
+
 def answer(req):
     a = req.get("action")
+    if str(a).startswith("bingrtv_"):
+        return bingrtv_answer(req)
     if str(a).startswith("app_update"):
         return appupdate_answer(req)
     if str(a).startswith("no_plan_"):
@@ -693,7 +735,7 @@ def menu_smoke(b, base, errors, calls):
     labels = page.eval_on_selector_all('#appMenu [role=group]', "els => els.map(e => document.getElementById(e.getAttribute('aria-labelledby')).textContent)")
     check(labels == ["Klanten", "Abonnementen en geld", "Berichten", "Apps en server"], f"kopjes: {labels}")
     items = page.eval_on_selector_all('#appMenu [data-go]', "els => els.map(e => e.dataset.go)")
-    check(items == ["overview", "users", "noplan", "support", "premium", "revenue", "payments", "messages", "newsletter", "mail", "status", "crashes", "server", "appupdate", "appstore", "downloads", "settings"], f"volgorde: {items}")
+    check(items == ["overview", "users", "noplan", "support", "premium", "revenue", "payments", "messages", "newsletter", "mail", "status", "crashes", "server", "bingrtv", "appupdate", "appstore", "downloads", "settings"], f"volgorde: {items}")
     check(page.get_attribute('#appMenu [data-go=overview]', "aria-current") == "page", "Overzicht gemarkeerd")
     page.click('#appMenu [data-go=noplan]')
     page.wait_for_selector("#tab-noplan:not(.hidden)", timeout=5000)
@@ -758,7 +800,7 @@ def sidebar_smoke(b, base, errors, calls):
     check(labels == ["Klanten", "Abonnementen en geld", "Berichten", "Apps en server"], f"kopjes: {labels}")
     items = page.eval_on_selector_all('#sideNav [data-go]', "els => els.map(e => e.dataset.go)")
     menu = page.eval_on_selector_all('#appMenu [data-go]', "els => els.map(e => e.dataset.go)")
-    check(items == menu and len(items) == 17, f"zelfde onderdelen als het menu: {items}")
+    check(items == menu and len(items) == 18, f"zelfde onderdelen als het menu: {items}")
     check(page.eval_on_selector_all('[id]', "els => els.length - new Set(els.map(e => e.id)).size") == 0, "geen dubbele id's")
     check(page.get_attribute('#sideNav [data-go=overview]', "aria-current") == "page", "Overzicht gemarkeerd")
     check(page.evaluate("getComputedStyle(document.querySelector('#sideNav .menu-label')).textTransform") == "uppercase", "kopjes in hoofdletters")
@@ -1050,6 +1092,68 @@ def appupdate_smoke(b, base, errors, calls):
     return steps
 
 
+def bingrtv_smoke(b, base, errors, calls):
+    """Tab BingrTV: lijst, kijkcijfers (breedtes via element.style), nieuw item met controle, verbergen, verwijderen met bevestiging, foutmelding bij een andere host."""
+    page = b.new_page(viewport={"width": 1280, "height": 900})
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.on("console", lambda m: m.type == "error" and "400 (Bad Request)" not in m.text and errors.append(f"console: {m.text}"))  # de 400 hoort bij de bewuste foute host
+    dialogs = []
+    page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+    page.route("**/functions/v1/admin", lambda r: route_to(r, calls))
+    page.add_init_script("""
+      const exp = new Date(Date.now() + 3600e3).toISOString();
+      sessionStorage.setItem('bingrAdmin', JSON.stringify({ token: 'smoke', expires_at: exp }));
+      sessionStorage.setItem('bingrAdmin.tab', 'bingrtv');
+    """)
+    steps = 0
+    def check(cond, msg):
+        nonlocal steps
+        if cond:
+            steps += 1
+        else:
+            errors.append(f"bingrtv: {msg}")
+    page.goto(base + "#bingrtv")
+    page.wait_for_selector("#tab-bingrtv:not(.hidden) #btvList tr[data-id]", timeout=10000)
+    check("Noorse Kerst Lodge" in page.inner_text("#btvList"), "lijst toont het item")
+    check("10 u" in page.inner_text("#btvList"), "kijktijd in de lijst")
+    page.wait_for_selector("#btvStats .btv-f", timeout=10000)
+    check(page.eval_on_selector("#btvStats .btv-f", "e => e.style.width") == "100%", "breedte van de balk via element.style")
+    check(page.eval_on_selector_all("#btvStats .btv-col", "els => els.length") == 2, "dagen in de grafiek")
+    check("Live TV" in page.inner_text("#btvStats") and "Apple TV" in page.inner_text("#btvStats"), "scherm en platform met namen")
+    # nieuw item
+    page.click("#btvNew")
+    page.fill("#btvTitle", "Haardvuur")
+    page.fill("#btvVideo", "https://bingrtv.bingr.online/haard/film.mp4")
+    page.fill("#btvCover", "https://bingrtv.bingr.online/haard/cover.webp")
+    page.click("#btvCheck")
+    page.wait_for_function("() => document.getElementById('btvCheckOut').textContent.includes('niet gevonden')", timeout=10000)
+    check("bereikbaar" in page.inner_text("#btvCheckOut") and "4,29 GB" in page.inner_text("#btvCheckOut"), "uitslag controle")
+    page.click("#btvSave")
+    page.wait_for_function("() => document.querySelectorAll('#btvList tr[data-id]').length === 2", timeout=10000)
+    check(BTV["saves"][-1]["title"] == "Haardvuur" and BTV["saves"][-1]["visible"] is True and "id" not in BTV["saves"][-1], f"nieuw opgeslagen: {BTV['saves'][-1]}")
+    # andere host: foutmelding uit de server
+    page.click("#btvNew")
+    page.fill("#btvTitle", "Fout")
+    page.fill("#btvVideo", "https://evil.example/a.mp4")
+    page.fill("#btvCover", "https://bingrtv.bingr.online/x.jpg")
+    page.click("#btvSave")
+    page.wait_for_function("() => document.getElementById('btvErr').textContent.includes('bingrtv.bingr.online')", timeout=10000)
+    check(True, "foutmelding bij andere host")
+    page.click("#btvCancel")
+    # verbergen
+    page.click("[data-btv-vis='00000000-0000-4000-8000-0000000000a1']")
+    page.wait_for_function("() => document.querySelector(\"tr[data-id='00000000-0000-4000-8000-0000000000a1'] .chip\")?.textContent === 'Verborgen'", timeout=10000)
+    check(BTV["saves"][-1]["visible"] is False and BTV["saves"][-1]["id"] == "00000000-0000-4000-8000-0000000000a1", "verbergen bewaart id en zichtbaar=false")
+    # verwijderen met bevestiging
+    page.click("[data-btv-del='00000000-0000-4000-8000-0000000000b2']")
+    page.wait_for_function("() => document.querySelectorAll('#btvList tr[data-id]').length === 1", timeout=10000)
+    check(any("verwijderen" in d for d in dialogs) and BTV["deletes"] == ["00000000-0000-4000-8000-0000000000b2"], f"verwijderen na bevestiging: {dialogs}")
+    page.select_option("#btvDays", "7")
+    page.wait_for_timeout(300)
+    page.close()
+    return steps
+
+
 def route_to(r, calls):
     if r.request.method == "OPTIONS":
         return r.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*"})
@@ -1120,6 +1224,7 @@ def main():
         as_steps = appstore_smoke(b, base, errors, calls)
         np_steps = noplan_smoke(b, base, errors, calls)
         au_steps = appupdate_smoke(b, base, errors, calls)
+        btv_steps = bingrtv_smoke(b, base, errors, calls)
         b.close()
     srv.shutdown()
     n = calls.count("insights")
@@ -1138,6 +1243,7 @@ def main():
     print(f"App Store OK: {as_steps} stappen")
     print(f"Zonder plan OK: {np_steps} stappen (aantallen, standaard uit, aanzetten met bevestiging, uitzetten)")
     print(f"App-update OK: {au_steps} stappen (standaard uit, nieuwste, aanzetten met bevestiging, oude builds met bevestiging)")
+    print(f"BingrTV OK: {btv_steps} stappen (lijst, kijkcijfers, nieuw met controle, andere host geweigerd, verbergen, verwijderen met bevestiging)")
     print(f"Verzonden OK: {mail_steps} stappen (lijst, teller, bronfilter, filter mislukt, zoeken)")
     print(f"Eigen mailing OK: {ml_steps} stappen (doelgroep, waarschuwing, voorbeeld, testmail, versturen, voortgang, annuleren)")
 

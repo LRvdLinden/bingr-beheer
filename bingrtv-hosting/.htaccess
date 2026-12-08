@@ -1,0 +1,46 @@
+# BingrTV (bingrtv.bingr.online): alles weigeren behalve play.php. De bestanden (mp4, covers) zijn nooit rechtstreeks op te halen:
+# alleen play.php levert ze, na controle van de ondertekende link (zie play.php en README.md). Geen geheimen in dit bestand.
+Options -Indexes
+DirectoryIndex disabled
+
+<IfModule mod_authz_core.c>
+  Require all denied
+  <Files "play.php">
+    Require all granted
+  </Files>
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  Deny from all
+  <Files "play.php">
+    Order deny,allow
+    Allow from all
+  </Files>
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # altijd https en zonder www, naar hetzelfde pad en dezelfde query (pad uit de oorspronkelijke aanvraagregel; NE: al gecodeerd)
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteCond %{THE_REQUEST} ^[A-Z]+\s(/[^\s?]*)
+  RewriteRule ^ https://bingrtv.bingr.online%1 [R=301,L,NE]
+  RewriteCond %{HTTP_HOST} ^www\.bingrtv\.bingr\.online$ [NC]
+  RewriteCond %{THE_REQUEST} ^[A-Z]+\s(/[^\s?]*)
+  RewriteRule ^ https://bingrtv.bingr.online%1 [R=301,L,NE]
+  # elke andere aanvraag dan precies /play.php (ook /play.php/…, een play.php in een submap, /.htaccess, bestanden, mappen): 403
+  RewriteCond %{REQUEST_URI} !^/play\.php$
+  RewriteRule ^ - [F,L]
+</IfModule>
+
+# play.php zet zelf de juiste headers; hier alleen wat nooit mag ontbreken
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Robots-Tag "noindex, nofollow"
+  Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>
+
+# geen PHP-uitvoer comprimeren of bufferen: de video wordt in blokken van 1 MB gestreamd met Range-ondersteuning
+<IfModule mod_deflate.c>
+  SetEnvIfNoCase Request_URI \.php$ no-gzip
+</IfModule>
