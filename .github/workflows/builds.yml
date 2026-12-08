@@ -34,7 +34,7 @@ on:
   # de inbox-repo kan deze workflow niet starten (het inbox-token heeft geen rechten hier): elke 15 minuten kijken;
   # goedkoop, want zonder aangeleverde pakketten stopt hij na één ls-remote
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '4,19,34,49 * * * *'   # niet op :00/:15/:30/:45: dan loopt GitHub minder achter (12-2026: soms uren tussen twee runs)
 
 permissions:
   contents: write
