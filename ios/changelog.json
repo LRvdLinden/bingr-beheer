@@ -6,7 +6,7 @@
    "version": "1.0.0",
    "date": "2026-12-08",
    "items": [
-    {"type": "new", "nl": "BingrTV: video's opvoeren en bekijkcijfers"}
+    {"type": "new", "nl": "BingrTV: video's opvoeren (met optionele poster) en bekijkcijfers"}
    ]
   },
   {

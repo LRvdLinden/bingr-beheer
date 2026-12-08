@@ -10,6 +10,8 @@ struct BingrTVItem: Identifiable, Hashable {
     let video: String
     let cover: String
     let videoHd: String?
+    /// optionele 2:3-poster voor Series (URL zonder handtekening)
+    let poster: String?
     let visible: Bool
     let sort: Int
     let plays: Int
@@ -23,6 +25,7 @@ struct BingrTVItem: Identifiable, Hashable {
         video = j["video"].text ?? ""
         cover = j["cover"].text ?? ""
         videoHd = j["videoHd"].text
+        poster = j["poster"].text
         visible = j["visible"].bool ?? true
         sort = j["sort"].int ?? 100
         plays = j["plays"].int ?? 0
@@ -65,11 +68,13 @@ struct BingrTVCheck {
     let video: BingrTVFileCheck?
     let cover: BingrTVFileCheck?
     let videoHd: BingrTVFileCheck?
+    let poster: BingrTVFileCheck?
 
     init(_ j: JSON) {
         video = BingrTVFileCheck(j["video"])
         cover = BingrTVFileCheck(j["cover"])
         videoHd = BingrTVFileCheck(j["videoHd"])
+        poster = BingrTVFileCheck(j["poster"])
     }
 }
 

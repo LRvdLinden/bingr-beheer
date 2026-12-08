@@ -12,6 +12,7 @@ struct BingrTVEditView: View {
     @State private var video = ""
     @State private var cover = ""
     @State private var videoHd = ""
+    @State private var poster = ""
     @State private var details = ""
     @State private var visible = true
     @State private var sortText = "100"
@@ -33,10 +34,11 @@ struct BingrTVEditView: View {
                 linkField("mp4-URL (hoogste kwaliteit, 4K)", text: $video)
                 linkField("Cover-URL (jpg, png of webp)", text: $cover)
                 linkField("1080p-mp4-URL (optioneel)", text: $videoHd)
+                linkField("Poster-URL (2:3, optioneel)", text: $poster)
             } header: {
                 Text("Bestanden")
             } footer: {
-                Text("Volledige adressen van bingrtv.bingr.online. Apple TV HD, oudere Apple TV's en lichte modus gebruiken de 1080p-versie als die er is.")
+                Text("Volledige adressen van bingrtv.bingr.online. Apple TV HD, oudere Apple TV's en lichte modus gebruiken de 1080p-versie als die er is. Series toont de poster (2:3) als die er is, anders de cover; Live TV gebruikt altijd de cover.")
             }
             Section {
                 Button { Task { await runCheck() } } label: {
@@ -50,6 +52,7 @@ struct BingrTVEditView: View {
                     checkRow("mp4", c.video)
                     checkRow("Cover", c.cover)
                     if !videoHd.trimmed.isEmpty { checkRow("1080p", c.videoHd) }
+                    if !poster.trimmed.isEmpty { checkRow("Poster", c.poster) }
                 }
             }
             Section {
@@ -119,6 +122,7 @@ struct BingrTVEditView: View {
         video = it.video
         cover = it.cover
         videoHd = it.videoHd ?? ""
+        poster = it.poster ?? ""
         visible = it.visible
         sortText = String(it.sort)
     }
@@ -130,6 +134,7 @@ struct BingrTVEditView: View {
             let j = try await session.call("bingrtv_check", [
                 "video": video.trimmed, "cover": cover.trimmed,
                 "videoHd": videoHd.trimmed.isEmpty ? nil : videoHd.trimmed,
+                "poster": poster.trimmed.isEmpty ? nil : poster.trimmed,
             ])
             check = BingrTVCheck(j)
             error = ""
@@ -147,6 +152,8 @@ struct BingrTVEditView: View {
             "video": video.trimmed, "cover": cover.trimmed,
             // leeg = geen 1080p-variant (null)
             "videoHd": videoHd.trimmed.isEmpty ? NSNull() : videoHd.trimmed,
+            // leeg = geen poster (Series gebruikt dan de cover)
+            "poster": poster.trimmed.isEmpty ? NSNull() : poster.trimmed,
             "visible": visible, "sort": sort,
         ]
         saving = true

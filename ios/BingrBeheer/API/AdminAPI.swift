@@ -234,6 +234,7 @@ struct APIError: Error, LocalizedError {
         "bad_cover": "De cover-URL moet een adres op bingrtv.bingr.online zijn (jpg, png of webp).",
         "bad_video_hd": "De 1080p-URL moet een adres op bingrtv.bingr.online zijn.",
         "bad_sort": "Volgorde: een heel getal.",
+        "bad_poster": "De poster-URL moet een adres op bingrtv.bingr.online zijn (jpg, png of webp).",
         "bingrtv_not_configured": "BingrTV is nog niet ingericht op de server (BINGRTV_KEY en het schema; workflow Backend in iptv-ios-appletv).",
     ]
 }
