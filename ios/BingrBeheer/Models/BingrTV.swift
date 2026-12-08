@@ -57,7 +57,7 @@ struct BingrTVFileCheck {
 
     var text: String {
         let size = bytes.map { " · " + Fmt.bytes($0) } ?? ""
-        return ok ? "Bereikbaar" + size : "Niet bereikbaar (\(status))"
+        return ok ? String(localized: "Bereikbaar") + size : String(localized: "Niet bereikbaar (\(status))")
     }
 }
 
@@ -97,7 +97,7 @@ struct BingrTVSplit: Identifiable, Hashable {
     }
 
     init(label: String, _ j: JSON) {
-        self.label = label.isEmpty ? "Onbekend" : label
+        self.label = label.isEmpty ? String(localized: "Onbekend") : label
         id = self.label
         sessions = j["sessions"].int ?? 0
         seconds = j["seconds"].int ?? 0
@@ -152,11 +152,11 @@ enum BingrTVPeriod: Int, CaseIterable, Identifiable {
     var id: Int { rawValue }
     var title: String {
         switch self {
-        case .d7: return "7 dagen"
-        case .d30: return "30 dagen"
-        case .d90: return "90 dagen"
-        case .y1: return "1 jaar"
-        case .all: return "Alles"
+        case .d7: return String(localized: "7 dagen")
+        case .d30: return String(localized: "30 dagen")
+        case .d90: return String(localized: "90 dagen")
+        case .y1: return String(localized: "1 jaar")
+        case .all: return String(localized: "Alles")
         }
     }
 }
@@ -164,8 +164,8 @@ enum BingrTVPeriod: Int, CaseIterable, Identifiable {
 enum BingrTVLabels {
     static func surface(_ s: String) -> String {
         switch s {
-        case "live": return "Live TV"
-        case "series": return "Series"
+        case "live": return String(localized: "Live TV")
+        case "series": return String(localized: "Series")
         default: return s
         }
     }

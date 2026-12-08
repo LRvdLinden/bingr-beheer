@@ -51,10 +51,10 @@ struct BingrTVView: View {
 
     private var itemsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: "Video's", subtitle: "Verschijnen in Live TV (één kanaal per video) en Series (één serie per video)")
+            CardHeader(title: String(localized: "Video's"), subtitle: String(localized: "Verschijnen in Live TV (één kanaal per video) en Series (één serie per video)"))
             if let l = list {
                 if l.items.isEmpty {
-                    EmptyText(text: "Nog geen video's. Tik op + om er een op te voeren.")
+                    EmptyText(text: String(localized: "Nog geen video's. Tik op + om er een op te voeren."))
                 }
                 ForEach(l.items) { it in
                     Button { editing = EditTarget(item: it) } label: { row(it) }
@@ -73,11 +73,11 @@ struct BingrTVView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(it.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                 HStack(spacing: 6) {
-                    Chip(text: it.visible ? "Zichtbaar" : "Verborgen", tone: it.visible ? .good : .warn)
+                    Chip(text: it.visible ? String(localized: "Zichtbaar") : String(localized: "Verborgen"), tone: it.visible ? .good : .warn)
                     if it.videoHd != nil { Chip(text: "1080p") }
                     Text("volgorde \(it.sort)").font(.caption).foregroundStyle(Color.textSecondary)
                 }
-                Text("\(Fmt.plural(it.plays, "sessie", "sessies")) · \(Fmt.duration(seconds: it.seconds))")
+                Text("\(Fmt.plural(it.plays, String(localized: "sessie"), String(localized: "sessies"))) · \(Fmt.duration(seconds: it.seconds))")
                     .font(.caption).foregroundStyle(Color.textDim)
             }
             Spacer(minLength: 0)
@@ -90,7 +90,7 @@ struct BingrTVView: View {
 
     @ViewBuilder private var analytics: some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: "Bekijkcijfers", subtitle: "Anoniem per afspeelsessie; geen account, e-mail of IP")
+            CardHeader(title: String(localized: "Bekijkcijfers"), subtitle: String(localized: "Anoniem per afspeelsessie; geen account, e-mail of IP"))
             Picker("Periode", selection: $periodRaw) {
                 ForEach(BingrTVPeriod.allCases) { p in Text(p.title).tag(p.rawValue) }
             }
@@ -101,29 +101,29 @@ struct BingrTVView: View {
         if let s = stats {
             let cols = [GridItem(.adaptive(minimum: sizeClass == .regular ? 200 : 150), spacing: 12)]
             LazyVGrid(columns: cols, spacing: 12) {
-                KPITile(label: "Kijktijd", value: Fmt.duration(seconds: s.seconds), hint: hours(s.seconds))
-                KPITile(label: "Sessies", value: Fmt.num(s.sessions), hint: "\(Fmt.num(s.items)) video's bekeken")
-                KPITile(label: "Apparaattypes", value: Fmt.num(s.devices), hint: period.title)
-                KPITile(label: "Gemiddeld", value: Fmt.duration(seconds: s.sessions > 0 ? s.seconds / s.sessions : 0), hint: "per sessie")
+                KPITile(label: String(localized: "Kijktijd"), value: Fmt.duration(seconds: s.seconds), hint: hours(s.seconds))
+                KPITile(label: String(localized: "Sessies"), value: Fmt.num(s.sessions), hint: String(localized: "\(Fmt.num(s.items)) video's bekeken"))
+                KPITile(label: String(localized: "Apparaattypes"), value: Fmt.num(s.devices), hint: period.title)
+                KPITile(label: String(localized: "Gemiddeld"), value: Fmt.duration(seconds: s.sessions > 0 ? s.seconds / s.sessions : 0), hint: String(localized: "per sessie"))
             }
             dayCard(s)
-            splitCard("Per scherm", rows: s.bySurface.map { BingrTVSplit.relabeled($0, BingrTVLabels.surface($0.label)) })
-            splitCard("Per platform", rows: s.byPlatform.map { BingrTVSplit.relabeled($0, Labels.platform($0.label)) })
-            splitCard("Per apparaat", rows: s.byDevice, note: "Top 25")
+            splitCard(String(localized: "Per scherm"), rows: s.bySurface.map { BingrTVSplit.relabeled($0, BingrTVLabels.surface($0.label)) })
+            splitCard(String(localized: "Per platform"), rows: s.byPlatform.map { BingrTVSplit.relabeled($0, Labels.platform($0.label)) })
+            splitCard(String(localized: "Per apparaat"), rows: s.byDevice, note: String(localized: "Top 25"))
             itemSplitCard(s)
         }
     }
 
     private func hours(_ seconds: Int) -> String {
         let h = Double(seconds) / 3600
-        return h.formatted(.number.precision(.fractionLength(0...1)).locale(Fmt.nl)) + " uur totaal"
+        return String(localized: "\(h.formatted(.number.precision(.fractionLength(0...1)).locale(Fmt.nl))) uur totaal")
     }
 
     private func dayCard(_ s: BingrTVStats) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: "Per dag", subtitle: "Kijktijd in minuten")
+            CardHeader(title: String(localized: "Per dag"), subtitle: String(localized: "Kijktijd in minuten"))
             if s.byDay.count < 1 {
-                EmptyText(text: "Nog geen gegevens.")
+                EmptyText(text: String(localized: "Nog geen gegevens."))
             } else {
                 Chart(s.byDay) { d in
                     BarMark(x: .value("Dag", d.date ?? Date(), unit: .day), y: .value("Minuten", Double(d.seconds) / 60))
@@ -143,9 +143,9 @@ struct BingrTVView: View {
 
     private func splitCard(_ title: String, rows: [BingrTVSplit], note: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: title, subtitle: note ?? "Kijktijd in minuten, tussen haakjes het aantal sessies")
+            CardHeader(title: title, subtitle: note ?? String(localized: "Kijktijd in minuten, tussen haakjes het aantal sessies"))
             HBarList(rows: rows.map {
-                HBarList.Row(label: $0.label, detail: "\(Fmt.num($0.sessions))×", value: Int((Double($0.seconds) / 60).rounded()))
+                HBarList.Row(label: $0.label, detail: String(localized: "\(Fmt.num($0.sessions))×"), value: Int((Double($0.seconds) / 60).rounded()))
             })
         }
         .card()
@@ -153,9 +153,9 @@ struct BingrTVView: View {
 
     private func itemSplitCard(_ s: BingrTVStats) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: "Per video", subtitle: "Kijktijd in minuten; sessies in Live TV en Series")
+            CardHeader(title: String(localized: "Per video"), subtitle: String(localized: "Kijktijd in minuten; sessies in Live TV en Series"))
             HBarList(rows: s.byItem.map {
-                HBarList.Row(label: $0.label, detail: "\(Fmt.num($0.live)) live · \(Fmt.num($0.series)) series",
+                HBarList.Row(label: $0.label, detail: String(localized: "\(Fmt.num($0.live)) live · \(Fmt.num($0.series)) series"),
                              value: Int((Double($0.seconds) / 60).rounded()))
             })
         }
@@ -186,7 +186,7 @@ struct BingrTVView: View {
 
     private static func message(_ e: Error) -> String {
         if let a = e as? APIError {
-            if a.code == "unknown_action" { return "De server kent BingrTV nog niet (workflow Admin-functie in bingr-beheer draaien)." }
+            if a.code == "unknown_action" { return String(localized: "De server kent BingrTV nog niet (workflow Admin-functie in bingr-beheer draaien).") }
             return a.errorDescription ?? APIError.text("server_error")
         }
         return APIError.text("server_error")

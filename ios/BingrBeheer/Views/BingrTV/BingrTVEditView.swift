@@ -78,29 +78,29 @@ struct BingrTVEditView: View {
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle(isNew ? "Video opvoeren" : "Video bewerken")
+        .navigationTitle(isNew ? String(localized: "Video opvoeren") : String(localized: "Video bewerken"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Annuleren") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(isNew ? "Opvoeren" : "Opslaan") { Task { await save() } }.disabled(saving)
+                Button(isNew ? String(localized: "Opvoeren") : String(localized: "Opslaan")) { Task { await save() } }.disabled(saving)
             }
         }
-        .confirmationDialog("Video \"\(item?.title ?? "")\" en zijn bekijkcijfers verwijderen?", isPresented: $confirmDelete,
+        .confirmationDialog(String(localized: "Video \"\(item?.title ?? "")\" en zijn bekijkcijfers verwijderen?"), isPresented: $confirmDelete,
                             titleVisibility: .visible) {
             Button("Verwijderen", role: .destructive) { Task { await delete() } }
         }
         .onAppear(perform: fill)
     }
 
-    private func linkField(_ placeholder: String, text: Binding<String>) -> some View {
+    private func linkField(_ placeholder: LocalizedStringKey, text: Binding<String>) -> some View {
         TextField(placeholder, text: text)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
     }
 
-    private func checkRow(_ label: String, _ r: BingrTVFileCheck?) -> some View {
+    private func checkRow(_ label: LocalizedStringKey, _ r: BingrTVFileCheck?) -> some View {
         HStack {
             Text(label)
             Spacer()
@@ -153,7 +153,7 @@ struct BingrTVEditView: View {
         defer { saving = false }
         do {
             try await session.call("bingrtv_save", params)
-            session.show(isNew ? "Video opgevoerd." : "Video opgeslagen.")
+            session.show(isNew ? String(localized: "Video opgevoerd.") : String(localized: "Video opgeslagen."))
             await onSaved()
             dismiss()
         } catch let e as APIError {
@@ -165,7 +165,7 @@ struct BingrTVEditView: View {
         guard let it = item else { return }
         do {
             try await session.call("bingrtv_delete", ["id": it.id])
-            session.show("Video verwijderd.")
+            session.show(String(localized: "Video verwijderd."))
             await onSaved()
             dismiss()
         } catch let e as APIError {
