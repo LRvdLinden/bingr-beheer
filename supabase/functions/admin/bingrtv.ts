@@ -15,9 +15,9 @@ export const isId = (v: unknown): v is string => typeof v === "string" && UUID.t
 
 export type SaveValue = {
   id: string | null; title: string; description: string | null; video_path: string; cover_path: string;
-  video_hd_path: string | null; visible: boolean; sort: number;
+  video_hd_path: string | null; poster_path: string | null; visible: boolean; sort: number;
 };
-export type SaveError = { error: "bad_id" | "bad_title" | "bad_description" | "bad_visible" | "bad_sort" | "bad_video" | "bad_cover" | "bad_video_hd"; reason?: string };
+export type SaveError = { error: "bad_id" | "bad_title" | "bad_description" | "bad_visible" | "bad_sort" | "bad_video" | "bad_cover" | "bad_poster" | "bad_video_hd"; reason?: string };
 
 /** bingrtv_save: invoer -> waarden voor de database, of een fout (400) met eventueel de reden (bad_host, bad_path, bad_extension, …). */
 export function cleanSave(b: Record<string, unknown>): { ok: true; value: SaveValue } | ({ ok: false } & SaveError) {
@@ -45,6 +45,12 @@ export function cleanSave(b: Record<string, unknown>): { ok: true; value: SaveVa
   if (!video.ok) return fail("bad_video", video.error);
   const cover = parseMediaUrl(b.cover, "cover");
   if (!cover.ok) return fail("bad_cover", cover.error);
+  let poster: string | null = null;
+  if (b.poster !== undefined && b.poster !== null && !(typeof b.poster === "string" && b.poster.trim() === "")) {
+    const r = parseMediaUrl(b.poster, "cover");
+    if (!r.ok) return fail("bad_poster", r.error);
+    poster = r.path;
+  }
   let hd: string | null = null;
   if (b.videoHd !== undefined && b.videoHd !== null && !(typeof b.videoHd === "string" && b.videoHd.trim() === "")) {
     const r = parseMediaUrl(b.videoHd, "video");
@@ -52,11 +58,11 @@ export function cleanSave(b: Record<string, unknown>): { ok: true; value: SaveVa
     if (r.path === video.path) return fail("bad_video_hd", "same_file");
     hd = r.path;
   }
-  return { ok: true, value: { id, title, description, video_path: video.path, cover_path: cover.path, video_hd_path: hd, visible, sort } };
+  return { ok: true, value: { id, title, description, video_path: video.path, cover_path: cover.path, video_hd_path: hd, poster_path: poster, visible, sort } };
 }
 
 export type ItemDbRow = {
-  id: string; title: string; description: string | null; video_path: string; cover_path: string; video_hd_path: string | null;
+  id: string; title: string; description: string | null; video_path: string; cover_path: string; video_hd_path: string | null; poster_path?: string | null;
   visible: boolean; sort: number; created_at: string;
 };
 export type Totals = Record<string, { plays: number; seconds: number }>;
@@ -75,7 +81,7 @@ export function listView(rows: ItemDbRow[], totals: Totals) {
   return {
     items: rows.map((r) => ({
       id: r.id, title: r.title, description: r.description ?? "", video: plainUrl(r.video_path), cover: plainUrl(r.cover_path),
-      videoHd: r.video_hd_path ? plainUrl(r.video_hd_path) : null, visible: r.visible === true, sort: r.sort,
+      videoHd: r.video_hd_path ? plainUrl(r.video_hd_path) : null, poster: r.poster_path ? plainUrl(r.poster_path) : null, visible: r.visible === true, sort: r.sort,
       plays: totals[r.id]?.plays ?? 0, seconds: totals[r.id]?.seconds ?? 0, createdAt: r.created_at,
     })),
   };
@@ -176,11 +182,11 @@ export function fileCheck(kind: MediaKind, http: number, h: { contentRange?: str
 
 export type CheckBody = { video: string; cover: string; videoHd: string | null };
 /** bingrtv_check: invoer -> paden per veld (of de reden van afkeuren per veld, die dan als `invalid` in het antwoord komt). */
-export function parseCheck(b: Record<string, unknown>): { paths: Partial<Record<"video" | "cover" | "videoHd", string>>; invalid: Partial<Record<"video" | "cover" | "videoHd", string>> } {
-  const paths: Partial<Record<"video" | "cover" | "videoHd", string>> = {}, invalid: Partial<Record<"video" | "cover" | "videoHd", string>> = {};
-  for (const [f, kind] of [["video", "video"], ["cover", "cover"], ["videoHd", "video"]] as const) {
+export function parseCheck(b: Record<string, unknown>): { paths: Partial<Record<"video" | "cover" | "poster" | "videoHd", string>>; invalid: Partial<Record<"video" | "cover" | "poster" | "videoHd", string>> } {
+  const paths: Partial<Record<"video" | "cover" | "poster" | "videoHd", string>> = {}, invalid: Partial<Record<"video" | "cover" | "poster" | "videoHd", string>> = {};
+  for (const [f, kind] of [["video", "video"], ["cover", "cover"], ["poster", "cover"], ["videoHd", "video"]] as const) {
     const v = b[f];
-    if (f === "videoHd" && (v === undefined || v === null || (typeof v === "string" && v.trim() === ""))) continue;
+    if ((f === "videoHd" || f === "poster") && (v === undefined || v === null || (typeof v === "string" && v.trim() === ""))) continue;
     const r = parseMediaUrl(v, kind);
     if (r.ok) paths[f] = r.path; else invalid[f] = r.error;
   }

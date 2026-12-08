@@ -104,7 +104,7 @@
     apple_sales_failed: "Apple-omzet bijwerken is mislukt.", asc_key_invalid: "De App Store Connect-sleutel (.p8) is ongeldig.", bad_bucket: "Deze resolutie past niet bij de periode.", bad_mode: "Ongeldige keuze.",
     // build 226: BingrTV
     bad_title: "Vul een titel in (hoogstens 120 tekens).", bad_description: "De beschrijving is ongeldig of te lang (hoogstens 2000 tekens).",
-    bad_sort: "De volgorde moet een heel getal zijn tussen -100000 en 100000.", bad_video: "De video-link is ongeldig.", bad_cover: "De cover-link is ongeldig.",
+    bad_sort: "De volgorde moet een heel getal zijn tussen -100000 en 100000.", bad_video: "De video-link is ongeldig.", bad_cover: "De cover-link is ongeldig.", bad_poster: "De poster-link is ongeldig.",
     bad_video_hd: "De 1080p-link is ongeldig.", bad_days: "Ongeldige periode.",
     bingrtv_not_configured: "De sleutel BINGRTV_KEY staat nog niet op de server (GitHub-secret in iptv-ios-appletv, workflow Backend).",
     // build 97
@@ -2831,7 +2831,7 @@
     ok: "bereikbaar", not_found: "niet gevonden (404)", forbidden: "geweigerd (403): controleer of bingrtv.key op de hosting gelijk is aan BINGRTV_KEY",
     bad_type: "verkeerd bestandstype", empty: "leeg bestand", error: "onverwacht antwoord", unreachable: "niet bereikbaar", invalid: "ongeldig adres",
   };
-  const btvErrText = (x) => (x.code && /^bad_(video|cover|video_hd)$/.test(x.code) ? `${errText(x)} ${BTV_REASON[x.body?.reason] || ""}`.trim() : errText(x));
+  const btvErrText = (x) => (x.code && /^bad_(video|cover|poster|video_hd)$/.test(x.code) ? `${errText(x)} ${BTV_REASON[x.body?.reason] || ""}`.trim() : errText(x));
   const btvDur = (sec) => { const m = Math.round((sec || 0) / 60); return m < 60 ? `${nf.format(m)} min` : `${nf.format(Math.floor(m / 60))} u ${m % 60} min`; };
   const btvSize = (b) => (b == null ? "" : b >= 1e9 ? `${(b / 1e9).toFixed(2).replace(".", ",")} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
   const btvHost = (u) => String(u || "").replace(/^https:\/\/bingrtv\.bingr\.online\//, "");
@@ -2840,14 +2840,14 @@
   function btvOpen(it) {
     $("btvFormTitle").textContent = it ? "Item wijzigen" : "Nieuw item";
     $("btvId").value = it?.id || ""; $("btvTitle").value = it?.title || ""; $("btvDesc").value = it?.description || "";
-    $("btvVideo").value = it?.video || ""; $("btvCover").value = it?.cover || ""; $("btvHd").value = it?.videoHd || "";
+    $("btvVideo").value = it?.video || ""; $("btvCover").value = it?.cover || ""; $("btvPoster").value = it?.poster || ""; $("btvHd").value = it?.videoHd || "";
     $("btvSort").value = it ? String(it.sort) : "100"; $("btvVisible").checked = it ? it.visible : true;
     $("btvErr").textContent = ""; $("btvCheckOut").textContent = "";
     btvForm().classList.remove("hidden"); $("btvTitle").focus(); btvForm().scrollIntoView({ block: "nearest" });
   }
   const btvClose = () => { btvForm().classList.add("hidden"); };
   const btvBody = () => ({
-    title: $("btvTitle").value, description: $("btvDesc").value, video: $("btvVideo").value.trim(), cover: $("btvCover").value.trim(),
+    title: $("btvTitle").value, description: $("btvDesc").value, video: $("btvVideo").value.trim(), cover: $("btvCover").value.trim(), poster: $("btvPoster").value.trim(),
     videoHd: $("btvHd").value.trim(), sort: $("btvSort").value.trim() === "" ? 100 : $("btvSort").value.trim(), visible: $("btvVisible").checked,
   });
   function btvRender() {
@@ -2855,7 +2855,7 @@
     if (!btvItems.length) { el.innerHTML = '<p class="sub">Nog geen items. Kies Nieuw item om de eerste op te voeren.</p>'; return; }
     el.innerHTML = `<div class="srv-table"><table class="users btv-table"><thead><tr><th>Titel</th><th>Bestanden</th><th>Volgorde</th><th>Status</th><th>Sessies</th><th>Kijktijd</th><th></th></tr></thead><tbody>${btvItems.map((i) => `<tr data-id="${esc(i.id)}">
       <td class="em">${esc(i.title)}${i.description ? `<span class="u-mail">${esc(i.description.slice(0, 90))}${i.description.length > 90 ? "…" : ""}</span>` : ""}</td>
-      <td class="btv-files"><span class="sub">${esc(btvHost(i.video))}</span>${i.videoHd ? `<span class="sub">HD: ${esc(btvHost(i.videoHd))}</span>` : ""}<span class="sub">Cover: ${esc(btvHost(i.cover))}</span></td>
+      <td class="btv-files"><span class="sub">${esc(btvHost(i.video))}</span>${i.videoHd ? `<span class="sub">HD: ${esc(btvHost(i.videoHd))}</span>` : ""}<span class="sub">Cover: ${esc(btvHost(i.cover))}</span>${i.poster ? `<span class="sub">Poster: ${esc(btvHost(i.poster))}</span>` : ""}</td>
       <td>${nf.format(i.sort)}</td>
       <td><span class="chip ${i.visible ? "" : "warn"}">${i.visible ? "Zichtbaar" : "Verborgen"}</span></td>
       <td>${nf.format(i.plays)}</td><td>${esc(btvDur(i.seconds))}</td>
@@ -2868,7 +2868,7 @@
       const i = by(b.dataset.btvVis);
       b.disabled = true;
       try {
-        await call("bingrtv_save", { id: i.id, title: i.title, description: i.description, video: i.video, cover: i.cover, videoHd: i.videoHd || "", sort: i.sort, visible: !i.visible });
+        await call("bingrtv_save", { id: i.id, title: i.title, description: i.description, video: i.video, cover: i.cover, poster: i.poster || "", videoHd: i.videoHd || "", sort: i.sort, visible: !i.visible });
         toast(i.visible ? "Item verborgen." : "Item zichtbaar."); loadBingrTV();
       } catch (x) { if (x.code !== "auth") toast(btvErrText(x), true); b.disabled = false; }
     }));
@@ -2920,9 +2920,9 @@
     const b = btvBody(), out = $("btvCheckOut"), btn = $("btvCheck");
     out.textContent = "Controleren…"; btn.disabled = true;
     try {
-      const r = await call("bingrtv_check", { video: b.video, cover: b.cover, videoHd: b.videoHd });
+      const r = await call("bingrtv_check", { video: b.video, cover: b.cover, poster: b.poster, videoHd: b.videoHd });
       const line = (name, c) => (c ? `${name}: ${BTV_FILE[c.status] || c.status}${c.status === "invalid" ? ` (${BTV_REASON[c.reason] || c.reason})` : ""}${c.bytes != null && c.status === "ok" ? `, ${btvSize(c.bytes)}` : ""}` : "");
-      out.textContent = [line("Video", r.video), line("Cover", r.cover), line("1080p", r.videoHd)].filter(Boolean).join(" · ");
+      out.textContent = [line("Video", r.video), line("Cover", r.cover), line("Poster", r.poster), line("1080p", r.videoHd)].filter(Boolean).join(" · ");
       out.classList.toggle("lt-warn", !r.ok);
     } catch (x) { if (x.code !== "auth") out.textContent = errText(x); }
     finally { btn.disabled = false; }

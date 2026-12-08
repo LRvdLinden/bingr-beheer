@@ -5,16 +5,16 @@ function eq(a: unknown, b: unknown, msg = "") {
   if (x !== y) throw new Error(`${msg} verwacht ${y}, kreeg ${x}`);
 }
 const H = "https://bingrtv.bingr.online/";
-const good = { title: "  Noorse   Kerst Lodge ", description: "Drie uur gezellig.", video: H + "noorse/film_4K.mp4", cover: H + "noorse/cover.jpg",
+const good = { title: "  Noorse   Kerst Lodge ", description: "Drie uur gezellig.", video: H + "noorse/film_4K.mp4", cover: H + "noorse/cover.jpg", poster: H + "noorse/poster.png",
   videoHd: H + "noorse/film_1080.mp4", visible: true, sort: 10 };
 const err = (b: Record<string, unknown>) => { const r = cleanSave(b); return r.ok ? null : { error: r.error, reason: r.reason }; };
 
 Deno.test("save: geldig, opgeschoond en paden uit de URL's", () => {
   const r = cleanSave(good);
   eq(r.ok && r.value, { id: null, title: "Noorse Kerst Lodge", description: "Drie uur gezellig.", video_path: "noorse/film_4K.mp4", cover_path: "noorse/cover.jpg",
-    video_hd_path: "noorse/film_1080.mp4", visible: true, sort: 10 });
+    video_hd_path: "noorse/film_1080.mp4", poster_path: "noorse/poster.png", visible: true, sort: 10 });
   const m = cleanSave({ title: "A", video: H + "a.mp4", cover: H + "a.webp" });
-  eq(m.ok && m.value, { id: null, title: "A", description: null, video_path: "a.mp4", cover_path: "a.webp", video_hd_path: null, visible: true, sort: 100 });
+  eq(m.ok && m.value, { id: null, title: "A", description: null, video_path: "a.mp4", cover_path: "a.webp", video_hd_path: null, poster_path: null, visible: true, sort: 100 });
   const w = cleanSave({ ...good, id: "AAAAAAAA-1111-4111-8111-111111111111", videoHd: "  ", description: "  ", sort: "-5" });
   eq(w.ok && [w.value.id, w.value.video_hd_path, w.value.description, w.value.sort], ["aaaaaaaa-1111-4111-8111-111111111111", null, null, -5]);
 });
@@ -30,6 +30,11 @@ Deno.test("save: URL -> pad weigert andere hosts en trucs, met reden", () => {
   eq(err({ ...good, video: H + "a.jpg" }), { error: "bad_video", reason: "bad_extension" });
   eq(err({ ...good, cover: H + "a.mp4" }), { error: "bad_cover", reason: "bad_extension" });
   eq(err({ ...good, cover: undefined }), { error: "bad_cover", reason: "bad_url" });
+  eq(err({ ...good, poster: "https://evil.example/p.jpg" }), { error: "bad_poster", reason: "bad_host" });
+  eq(err({ ...good, poster: H + "p.mp4" }), { error: "bad_poster", reason: "bad_extension" });
+  eq(err({ ...good, poster: H + "a/../p.jpg" }), { error: "bad_poster", reason: "bad_url" });
+  eq(err({ ...good, poster: 5 }), { error: "bad_poster", reason: "bad_url" });
+  eq(cleanSave({ ...good, poster: "  " }).ok && (cleanSave({ ...good, poster: null }) as { value: { poster_path: unknown } }).value.poster_path, null);
   eq(err({ ...good, videoHd: "https://bingr.online/a.mp4" }), { error: "bad_video_hd", reason: "bad_host" });
   eq(err({ ...good, videoHd: good.video }), { error: "bad_video_hd", reason: "same_file" });
 });
@@ -56,7 +61,7 @@ Deno.test("save: titel, beschrijving, zichtbaar, volgorde en id", () => {
 
 Deno.test("lijst: links zonder handtekening, totalen en verborgen items", () => {
   const rows = [
-    { id: "00000000-0000-4000-8000-0000000000a1", title: "Een", description: null, video_path: "a/film één.mp4", cover_path: "a/c.jpg", video_hd_path: null, visible: false, sort: 5, created_at: "2026-12-01T10:00:00Z" },
+    { id: "00000000-0000-4000-8000-0000000000a1", title: "Een", description: null, video_path: "a/film één.mp4", cover_path: "a/c.jpg", video_hd_path: null, poster_path: "a/p.jpg", visible: false, sort: 5, created_at: "2026-12-01T10:00:00Z" },
     { id: "00000000-0000-4000-8000-0000000000a2", title: "Twee", description: "T", video_path: "b.mp4", cover_path: "b.png", video_hd_path: "b_hd.mp4", visible: true, sort: 6, created_at: "2026-12-02T10:00:00Z" },
   ];
   const t = totalsMap([{ item_id: rows[1].id, plays: "3", seconds: 7200 }, { item_id: "x", plays: -1, seconds: "kapot" }, null, 5]);
@@ -64,9 +69,10 @@ Deno.test("lijst: links zonder handtekening, totalen en verborgen items", () => 
   eq(t.x, { plays: 0, seconds: 0 });
   eq(totalsMap(null), {});
   const v = listView(rows, t);
-  eq(v.items[0], { id: rows[0].id, title: "Een", description: "", video: H + "a/film%20%C3%A9%C3%A9n.mp4", cover: H + "a/c.jpg", videoHd: null,
+  eq(v.items[0], { id: rows[0].id, title: "Een", description: "", video: H + "a/film%20%C3%A9%C3%A9n.mp4", cover: H + "a/c.jpg", videoHd: null, poster: H + "a/p.jpg",
     visible: false, sort: 5, plays: 0, seconds: 0, createdAt: "2026-12-01T10:00:00Z" });
   eq(v.items[1].videoHd, H + "b_hd.mp4");
+  eq(v.items[1].poster, null);
   eq([v.items[1].plays, v.items[1].seconds], [3, 7200]);
   if (JSON.stringify(v).includes("play.php") || JSON.stringify(v).includes("&s=")) throw new Error("geen handtekening in het beheer");
 });
@@ -160,6 +166,9 @@ Deno.test("check: uitslag per bestand", () => {
 
 Deno.test("check: invoer per veld, videoHd optioneel", () => {
   eq(parseCheck({ video: H + "a.mp4", cover: H + "a.jpg" }), { paths: { video: "a.mp4", cover: "a.jpg" }, invalid: {} });
+  eq(parseCheck({ video: H + "a.mp4", cover: H + "a.jpg", poster: H + "p.webp" }).paths.poster, "p.webp");
+  eq(parseCheck({ video: H + "a.mp4", cover: H + "a.jpg", poster: "" }).paths.poster, undefined);
+  eq(parseCheck({ video: H + "a.mp4", cover: H + "a.jpg", poster: H + "p.mp4" }).invalid, { poster: "bad_extension" });
   eq(parseCheck({ video: H + "a.mp4", cover: H + "a.jpg", videoHd: "" }).paths.videoHd, undefined);
   eq(parseCheck({ video: H + "a.mp4", cover: H + "a.jpg", videoHd: H + "h.mp4" }).paths.videoHd, "h.mp4");
   eq(parseCheck({ video: "https://x.example/a.mp4", cover: H + "a.mp4", videoHd: 5 }), { paths: {}, invalid: { video: "bad_host", cover: "bad_extension", videoHd: "bad_url" } });

@@ -239,14 +239,14 @@
 //                       resolve -> {ok, status}  (bingr_admin_crash_resolve; in admin_audit met de signature en de build)
 //                       Oud schema zonder de functies: 503 server_not_configured. Nooit hashes of inhoud in een log.
 //   ---- Build 226: BingrTV (bingrtv.ts / bingrtv_test.ts; tabellen bingrtv_items en bingrtv_events in iptv-ios-appletv, docs hosting: bingrtv-hosting/) ----
-//   bingrtv_list        {token} -> {items:[{id, title, description, video, cover, videoHd|null, visible, sort, plays, seconds, createdAt}]}
+//   bingrtv_list        {token} -> {items:[{id, title, description, video, cover, poster|null, videoHd|null, visible, sort, plays, seconds, createdAt}]}
 //                       (alle items, ook verborgen; sort oplopend, dan created_at aflopend; video/cover/videoHd = volledige URL op
 //                       bingrtv.bingr.online ZONDER handtekening; plays = aantal sessies, seconds = som) | 503 server_not_configured
-//   bingrtv_save        {token, id?, title, description?, video, cover, videoHd?, visible, sort} -> {ok, id}  (maakt of wijzigt; alleen https://
-//                       bingrtv.bingr.online/…: 400 {error: bad_title|bad_description|bad_visible|bad_sort|bad_id|bad_video|bad_cover|bad_video_hd,
+//   bingrtv_save        {token, id?, title, description?, video, cover, poster? (2:3, voor Series; leeg = geen), videoHd?, visible, sort} -> {ok, id}  (maakt of wijzigt; alleen https://
+//                       bingrtv.bingr.online/…: 400 {error: bad_title|bad_description|bad_visible|bad_sort|bad_id|bad_video|bad_cover|bad_poster|bad_video_hd,
 //                       reason?: bad_url|bad_host|bad_path|bad_extension|same_file}; onbekend id 404 not_found. In admin_audit id en of het nieuw is.)
 //   bingrtv_delete      {token, id} -> {ok} | 404 not_found  (sessies van het item gaan mee: on delete cascade; bestanden op de hosting blijven staan)
-//   bingrtv_check       {token, video, cover, videoHd?} -> {ok, video:{status, bytes?, type?}, cover:{…}, videoHd?:{…}}  status: ok|not_found|forbidden|
+//   bingrtv_check       {token, video, cover, poster?, videoHd?} -> {ok, video:{status, bytes?, type?}, cover:{…}, poster?:{…}, videoHd?:{…}}  status: ok|not_found|forbidden|
 //                       bad_type|empty|error|unreachable|invalid (+reason). Via Range 0-0 op een ondertekende link van 2 minuten (BINGRTV_KEY);
 //                       forbidden = de sleutel op de hosting wijkt af. 503 bingrtv_not_configured zonder sleutel. Max. 30 per 10 min per IP.
 //   bingrtv_stats       {token, days: 7|30|90|365|0 (= alles), standaard 30} -> {totals:{sessions, seconds, items, devices}, bySurface:[{surface: live|series,
@@ -1873,7 +1873,7 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
     }
     case "bingrtv_list": {
       const { data, error } = await admin.from("bingrtv_items")
-        .select("id,title,description,video_path,cover_path,video_hd_path,visible,sort,created_at")
+        .select("id,title,description,video_path,cover_path,video_hd_path,poster_path,visible,sort,created_at")
         .order("sort", { ascending: true }).order("created_at", { ascending: false }).limit(1000);
       if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
       if (error) throw new Error(error.message);
@@ -1918,7 +1918,7 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       const out: Record<string, FileCheck> = {};
       for (const [f, reason] of Object.entries(invalid)) out[f] = { status: "invalid", reason };
       await Promise.all(Object.entries(paths).map(async ([f, path]) => {
-        const kind = f === "cover" ? "cover" : "video";
+        const kind = f === "cover" || f === "poster" ? "cover" : "video";
         try {
           const r = await fetch(await btvSignedUrl(key, path, exp), { headers: { Range: "bytes=0-0" }, redirect: "manual", signal: AbortSignal.timeout(8000) });
           await r.body?.cancel();

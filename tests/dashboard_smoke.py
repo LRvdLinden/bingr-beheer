@@ -312,7 +312,7 @@ def appupdate_answer(req):
 
 BTV = {"items": [
     {"id": "00000000-0000-4000-8000-0000000000a1", "title": "Noorse Kerst Lodge", "description": "Drie uur gezellig.", "video": "https://bingrtv.bingr.online/noorse/film_4K.mp4",
-     "cover": "https://bingrtv.bingr.online/noorse/cover.jpg", "videoHd": "https://bingrtv.bingr.online/noorse/film_1080.mp4", "visible": True, "sort": 10,
+     "cover": "https://bingrtv.bingr.online/noorse/cover.jpg", "videoHd": "https://bingrtv.bingr.online/noorse/film_1080.mp4", "poster": "https://bingrtv.bingr.online/noorse/poster.jpg", "visible": True, "sort": 10,
      "plays": 12, "seconds": 36000, "createdAt": "2026-12-01T10:00:00Z"}], "saves": [], "deletes": [], "checks": 0}
 
 
@@ -331,7 +331,7 @@ def bingrtv_answer(req):
                     i.update(visible=req["visible"], title=req["title"])
             return 200, {"ok": True, "id": req["id"]}
         BTV["items"].append({"id": "00000000-0000-4000-8000-0000000000b2", "title": req["title"], "description": req.get("description") or "", "video": req["video"], "cover": req["cover"],
-                             "videoHd": req.get("videoHd") or None, "visible": req["visible"], "sort": int(req["sort"]), "plays": 0, "seconds": 0, "createdAt": "2026-12-08T10:00:00Z"})
+                             "videoHd": req.get("videoHd") or None, "poster": req.get("poster") or None, "visible": req["visible"], "sort": int(req["sort"]), "plays": 0, "seconds": 0, "createdAt": "2026-12-08T10:00:00Z"})
         return 200, {"ok": True, "id": "00000000-0000-4000-8000-0000000000b2"}
     if a == "bingrtv_delete":
         BTV["deletes"].append(req.get("id"))
@@ -1125,12 +1125,14 @@ def bingrtv_smoke(b, base, errors, calls):
     page.fill("#btvTitle", "Haardvuur")
     page.fill("#btvVideo", "https://bingrtv.bingr.online/haard/film.mp4")
     page.fill("#btvCover", "https://bingrtv.bingr.online/haard/cover.webp")
+    page.fill("#btvPoster", "https://bingrtv.bingr.online/haard/poster.jpg")
     page.click("#btvCheck")
     page.wait_for_function("() => document.getElementById('btvCheckOut').textContent.includes('niet gevonden')", timeout=10000)
     check("bereikbaar" in page.inner_text("#btvCheckOut") and "4,29 GB" in page.inner_text("#btvCheckOut"), "uitslag controle")
     page.click("#btvSave")
     page.wait_for_function("() => document.querySelectorAll('#btvList tr[data-id]').length === 2", timeout=10000)
-    check(BTV["saves"][-1]["title"] == "Haardvuur" and BTV["saves"][-1]["visible"] is True and "id" not in BTV["saves"][-1], f"nieuw opgeslagen: {BTV['saves'][-1]}")
+    check("Poster: noorse/poster.jpg" in page.inner_text("#btvList"), "poster in de lijst")
+    check(BTV["saves"][-1]["title"] == "Haardvuur" and BTV["saves"][-1]["poster"].endswith("haard/poster.jpg") and BTV["saves"][-1]["visible"] is True and "id" not in BTV["saves"][-1], f"nieuw opgeslagen: {BTV['saves'][-1]}")
     # andere host: foutmelding uit de server
     page.click("#btvNew")
     page.fill("#btvTitle", "Fout")
