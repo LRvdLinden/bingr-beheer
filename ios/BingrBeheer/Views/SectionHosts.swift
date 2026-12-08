@@ -78,6 +78,7 @@ struct SectionContent: View {
         case .appUpdate: AppUpdateView()
         case .appStore: AppStoreView()
         case .downloads: DownloadsView()
+        case .bingrtv: BingrTVView()
         case .settings: SettingsView()
         }
     }

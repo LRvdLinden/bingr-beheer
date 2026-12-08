@@ -227,6 +227,16 @@ struct APIError: Error, LocalizedError {
         "after_cutover": "De overgangsdatum is al voorbij; deze mail gaat niet meer.",
         "not_remind_window": "De herinnering kan alleen in de 7 dagen voor de overgang.",
         "smtp_error": "De testmail kon niet worden verstuurd (mailserver).",
+        // build 226: BingrTV (bingrtv_*), zelfde teksten als web/admin.js; de codes van de server zijn een aanname (contract noemt ze niet)
+        "bingrtv_title_missing": "Vul een titel in.",
+        "bingrtv_links_missing": "Vul de mp4-URL en de cover-URL in.",
+        "bingrtv_bad_sort": "Volgorde: een heel getal van 0 tot 100000.",
+        "bad_title": "Vul een titel in.",
+        "bad_video": "De mp4-URL moet een adres op bingrtv.bingr.online zijn (zonder .. of \\).",
+        "bad_cover": "De cover-URL moet een adres op bingrtv.bingr.online zijn (jpg, png of webp).",
+        "bad_video_hd": "De 1080p-URL moet een adres op bingrtv.bingr.online zijn.",
+        "bad_sort": "Volgorde: een heel getal.",
+        "bingrtv_not_configured": "BingrTV is nog niet ingericht op de server (BINGRTV_KEY en het schema; workflow Backend in iptv-ios-appletv).",
     ]
 }
 

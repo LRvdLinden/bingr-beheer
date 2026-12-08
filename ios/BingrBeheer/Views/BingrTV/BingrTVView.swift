@@ -1,0 +1,194 @@
+import Charts
+import SwiftUI
+
+/// Tab BingrTV (build 226): de eigen video's van Bingr opvoeren (titel, mp4-URL, cover-URL, optioneel 1080p-URL, beschrijving,
+/// zichtbaar, volgorde), bewerken, verbergen en verwijderen, met daaronder de bekijkcijfers. Zelfde gegevens als de tab
+/// BingrTV van het web-dashboard (acties `bingrtv_list` en `bingrtv_stats`).
+struct BingrTVView: View {
+    @Environment(Session.self) private var session
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @AppStorage("bingrtvPeriod") private var periodRaw = BingrTVPeriod.d30.rawValue
+    @State private var list: BingrTVList?
+    @State private var stats: BingrTVStats?
+    @State private var error: String?
+    @State private var statsError: String?
+    @State private var editing: EditTarget?
+
+    struct EditTarget: Identifiable {
+        let id = UUID()
+        let item: BingrTVItem?
+    }
+
+    private var period: BingrTVPeriod { BingrTVPeriod(rawValue: periodRaw) ?? .d30 }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let error { NoticeBanner(text: error) }
+                itemsCard
+                analytics
+            }
+            .padding(16)
+        }
+        .screenBackground()
+        .navigationTitle("BingrTV")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { editing = EditTarget(item: nil) } label: { Label("Video opvoeren", systemImage: "plus") }
+            }
+        }
+        .sheet(item: $editing) { t in
+            NavigationStack {
+                BingrTVEditView(item: t.item) { await loadList() }
+            }
+        }
+        .refreshableCommand { await loadList(); await loadStats() }
+        .task { await loadList() }
+        .task(id: periodRaw) { await loadStats() }
+    }
+
+    // MARK: video's
+
+    private var itemsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardHeader(title: "Video's", subtitle: "Verschijnen in Live TV (één kanaal per video) en Series (één serie per video)")
+            if let l = list {
+                if l.items.isEmpty {
+                    EmptyText(text: "Nog geen video's. Tik op + om er een op te voeren.")
+                }
+                ForEach(l.items) { it in
+                    Button { editing = EditTarget(item: it) } label: { row(it) }
+                        .buttonStyle(.plain)
+                    if it.id != l.items.last?.id { Divider().overlay(Color.white.opacity(0.08)) }
+                }
+            } else if error == nil {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .card()
+    }
+
+    private func row(_ it: BingrTVItem) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(it.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                HStack(spacing: 6) {
+                    Chip(text: it.visible ? "Zichtbaar" : "Verborgen", tone: it.visible ? .good : .warn)
+                    if it.videoHd != nil { Chip(text: "1080p") }
+                    Text("volgorde \(it.sort)").font(.caption).foregroundStyle(Color.textSecondary)
+                }
+                Text("\(Fmt.plural(it.plays, "sessie", "sessies")) · \(Fmt.duration(seconds: it.seconds))")
+                    .font(.caption).foregroundStyle(Color.textDim)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.textDim)
+        }
+        .contentShape(Rectangle())
+    }
+
+    // MARK: analytics
+
+    @ViewBuilder private var analytics: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardHeader(title: "Bekijkcijfers", subtitle: "Anoniem per afspeelsessie; geen account, e-mail of IP")
+            Picker("Periode", selection: $periodRaw) {
+                ForEach(BingrTVPeriod.allCases) { p in Text(p.title).tag(p.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            if let statsError { NoticeBanner(text: statsError) }
+        }
+        .card()
+        if let s = stats {
+            let cols = [GridItem(.adaptive(minimum: sizeClass == .regular ? 200 : 150), spacing: 12)]
+            LazyVGrid(columns: cols, spacing: 12) {
+                KPITile(label: "Kijktijd", value: Fmt.duration(seconds: s.seconds), hint: hours(s.seconds))
+                KPITile(label: "Sessies", value: Fmt.num(s.sessions), hint: "\(Fmt.num(s.items)) video's bekeken")
+                KPITile(label: "Apparaattypes", value: Fmt.num(s.devices), hint: period.title)
+                KPITile(label: "Gemiddeld", value: Fmt.duration(seconds: s.sessions > 0 ? s.seconds / s.sessions : 0), hint: "per sessie")
+            }
+            dayCard(s)
+            splitCard("Per scherm", rows: s.bySurface.map { BingrTVSplit.relabeled($0, BingrTVLabels.surface($0.label)) })
+            splitCard("Per platform", rows: s.byPlatform.map { BingrTVSplit.relabeled($0, Labels.platform($0.label)) })
+            splitCard("Per apparaat", rows: s.byDevice, note: "Top 25")
+            itemSplitCard(s)
+        }
+    }
+
+    private func hours(_ seconds: Int) -> String {
+        let h = Double(seconds) / 3600
+        return h.formatted(.number.precision(.fractionLength(0...1)).locale(Fmt.nl)) + " uur totaal"
+    }
+
+    private func dayCard(_ s: BingrTVStats) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardHeader(title: "Per dag", subtitle: "Kijktijd in minuten")
+            if s.byDay.count < 1 {
+                EmptyText(text: "Nog geen gegevens.")
+            } else {
+                Chart(s.byDay) { d in
+                    BarMark(x: .value("Dag", d.date ?? Date(), unit: .day), y: .value("Minuten", Double(d.seconds) / 60))
+                        .foregroundStyle(Color.bingrRed)
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
+                        AxisGridLine().foregroundStyle(Color.white.opacity(0.08))
+                        AxisValueLabel()
+                    }
+                }
+                .frame(height: 180)
+            }
+        }
+        .card()
+    }
+
+    private func splitCard(_ title: String, rows: [BingrTVSplit], note: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardHeader(title: title, subtitle: note ?? "Kijktijd in minuten, tussen haakjes het aantal sessies")
+            HBarList(rows: rows.map {
+                HBarList.Row(label: $0.label, detail: "\(Fmt.num($0.sessions))×", value: Int((Double($0.seconds) / 60).rounded()))
+            })
+        }
+        .card()
+    }
+
+    private func itemSplitCard(_ s: BingrTVStats) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardHeader(title: "Per video", subtitle: "Kijktijd in minuten; sessies in Live TV en Series")
+            HBarList(rows: s.byItem.map {
+                HBarList.Row(label: $0.label, detail: "\(Fmt.num($0.live)) live · \(Fmt.num($0.series)) series",
+                             value: Int((Double($0.seconds) / 60).rounded()))
+            })
+        }
+        .card()
+    }
+
+    // MARK: laden
+
+    private func loadList() async {
+        do {
+            let j = try await session.call("bingrtv_list")
+            list = BingrTVList(j)
+            error = nil
+        } catch {
+            if !(error is CancellationError) { self.error = Self.message(error) }
+        }
+    }
+
+    private func loadStats() async {
+        do {
+            let j = try await session.call("bingrtv_stats", ["days": period.rawValue])
+            stats = BingrTVStats(j)
+            statsError = nil
+        } catch {
+            if !(error is CancellationError) { self.statsError = Self.message(error) }
+        }
+    }
+
+    private static func message(_ e: Error) -> String {
+        if let a = e as? APIError {
+            if a.code == "unknown_action" { return "De server kent BingrTV nog niet (workflow Admin-functie in bingr-beheer draaien)." }
+            return a.errorDescription ?? APIError.text("server_error")
+        }
+        return APIError.text("server_error")
+    }
+}

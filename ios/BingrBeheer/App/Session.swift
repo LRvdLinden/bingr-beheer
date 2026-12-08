@@ -12,7 +12,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case users, noPlan, support
     case subscriptions, revenue, payments
     case messages, newsletter, mail
-    case status, crashes, server, appUpdate, appStore, downloads
+    case status, crashes, server, appUpdate, appStore, downloads, bingrtv
     case settings
 
     var id: String { rawValue }
@@ -35,6 +35,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .appUpdate: return "App-update"
         case .appStore: return "App Store"
         case .downloads: return "Downloads"
+        case .bingrtv: return "BingrTV"
         case .settings: return "Instellingen"
         }
     }
@@ -57,6 +58,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .appUpdate: return "arrow.down.app"
         case .appStore: return "star.bubble"
         case .downloads: return "arrow.down.circle"
+        case .bingrtv: return "play.tv"
         case .settings: return "gearshape"
         }
     }
@@ -85,7 +87,7 @@ enum AppGroup: String, CaseIterable, Identifiable {
         case .customers: return [.users, .noPlan, .support]
         case .money: return [.subscriptions, .revenue, .payments]
         case .messages: return [.messages, .newsletter, .mail]
-        case .appsServer: return [.status, .crashes, .server, .appUpdate, .appStore, .downloads]
+        case .appsServer: return [.status, .crashes, .server, .appUpdate, .appStore, .downloads, .bingrtv]
         }
     }
 }
@@ -362,6 +364,7 @@ final class Session {
             case "newsletter": section = .newsletter; return
             case "server": section = .server; return
             case "crashes": section = .crashes; return
+            case "bingrtv": section = .bingrtv; return
             case "mail": section = .mail; return
             case "payments": section = .payments; return
             case "users": section = .users; return
