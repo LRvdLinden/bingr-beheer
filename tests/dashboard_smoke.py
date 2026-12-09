@@ -313,14 +313,35 @@ def appupdate_answer(req):
 BTV = {"items": [
     {"id": "00000000-0000-4000-8000-0000000000a1", "title": "Noorse Kerst Lodge", "description": "Drie uur gezellig.", "video": "https://bingrtv.bingr.online/noorse/film_4K.mp4",
      "cover": "https://bingrtv.bingr.online/noorse/cover.jpg", "videoHd": "https://bingrtv.bingr.online/noorse/film_1080.mp4", "poster": "https://bingrtv.bingr.online/noorse/poster.jpg", "visible": True, "sort": 10,
-     "plays": 12, "seconds": 36000, "createdAt": "2026-12-01T10:00:00Z"}], "saves": [], "deletes": [], "checks": 0}
+     "plays": 12, "seconds": 36000, "createdAt": "2026-12-01T10:00:00Z",
+     "seriesId": "00000000-0000-4000-8000-0000000000c1", "season": 1, "episode": 2, "showLive": True, "showSeries": False}],
+    "series": [{"id": "00000000-0000-4000-8000-0000000000c1", "title": "Kerst in Noorwegen", "description": "Serie.", "cover": "https://bingrtv.bingr.online/noorse/scover.jpg",
+                "poster": None, "visible": True, "sort": 10, "episodes": 1, "createdAt": "2026-12-01T09:00:00Z"}],
+    "saves": [], "deletes": [], "checks": 0, "ssaves": [], "sdeletes": []}
 
 
 def bingrtv_answer(req):
     """bingrtv_* (bingrtv.ts): verzonnen items en cijfers; de validatie van de echte functie staat in bingrtv_test.ts."""
     a = req.get("action")
     if a == "bingrtv_list":
-        return 200, {"items": BTV["items"]}
+        return 200, {"items": BTV["items"], "series": BTV["series"]}
+    if a == "bingrtv_series_save":
+        BTV["ssaves"].append(req)
+        if req.get("id"):
+            for x in BTV["series"]:
+                if x["id"] == req["id"]:
+                    x.update(visible=req["visible"], title=req["title"])
+            return 200, {"ok": True, "id": req["id"]}
+        BTV["series"].append({"id": "00000000-0000-4000-8000-0000000000c2", "title": req["title"], "description": req.get("description") or "", "cover": req["cover"],
+                              "poster": req.get("poster") or None, "visible": req["visible"], "sort": int(req["sort"]), "episodes": 0, "createdAt": "2026-12-08T10:00:00Z"})
+        return 200, {"ok": True, "id": "00000000-0000-4000-8000-0000000000c2"}
+    if a == "bingrtv_series_delete":
+        BTV["sdeletes"].append(req.get("id"))
+        BTV["series"] = [x for x in BTV["series"] if x["id"] != req.get("id")]
+        for i in BTV["items"]:
+            if i.get("seriesId") == req.get("id"):
+                i["seriesId"] = None
+        return 200, {"ok": True}
     if a == "bingrtv_save":
         if not str(req.get("video", "")).startswith("https://bingrtv.bingr.online/"):
             return 400, {"error": "bad_video", "reason": "bad_host"}
@@ -331,7 +352,9 @@ def bingrtv_answer(req):
                     i.update(visible=req["visible"], title=req["title"])
             return 200, {"ok": True, "id": req["id"]}
         BTV["items"].append({"id": "00000000-0000-4000-8000-0000000000b2", "title": req["title"], "description": req.get("description") or "", "video": req["video"], "cover": req["cover"],
-                             "videoHd": req.get("videoHd") or None, "poster": req.get("poster") or None, "visible": req["visible"], "sort": int(req["sort"]), "plays": 0, "seconds": 0, "createdAt": "2026-12-08T10:00:00Z"})
+                             "videoHd": req.get("videoHd") or None, "poster": req.get("poster") or None, "visible": req["visible"], "sort": int(req["sort"]), "plays": 0, "seconds": 0, "createdAt": "2026-12-08T10:00:00Z",
+                             "seriesId": req.get("seriesId"), "season": int(req.get("season") or 1), "episode": int(req["episode"]) if req.get("episode") else 1,
+                             "showLive": req.get("showLive", True), "showSeries": req.get("showSeries", True)})
         return 200, {"ok": True, "id": "00000000-0000-4000-8000-0000000000b2"}
     if a == "bingrtv_delete":
         BTV["deletes"].append(req.get("id"))
@@ -1120,12 +1143,33 @@ def bingrtv_smoke(b, base, errors, calls):
     check(page.eval_on_selector("#btvStats .btv-f", "e => e.style.width") == "100%", "breedte van de balk via element.style")
     check(page.eval_on_selector_all("#btvStats .btv-col", "els => els.length") == 2, "dagen in de grafiek")
     check("Live TV" in page.inner_text("#btvStats") and "Apple TV" in page.inner_text("#btvStats"), "scherm en platform met namen")
+    # serie in de lijst; video met serie · S1 E2 en label Live TV
+    check("Kerst in Noorwegen" in page.inner_text("#btvSList"), "serie in de serielijst")
+    check("Kerst in Noorwegen · S1 E2" in page.inner_text("#btvList") and "Alleen" not in page.inner_text("#btvList") and "Live TV" in page.inner_text("#btvList"), "serie · S1 E2 en label per video")
+    # bestaande video bewerken: serie, seizoen, aflevering en plaatsing zijn ingevuld
+    page.click("[data-btv-edit='00000000-0000-4000-8000-0000000000a1']")
+    check(page.input_value("#btvSeries") == "00000000-0000-4000-8000-0000000000c1" and page.input_value("#btvSeason") == "1" and page.input_value("#btvEpisode") == "2" and page.input_value("#btvPlace") == "live", "bewerkformulier toont serie, seizoen, aflevering en plaatsing")
+    page.select_option("#btvSeries", "")
+    page.select_option("#btvPlace", "both")
+    page.click("#btvSave")
+    page.wait_for_function("() => document.getElementById('btvForm').classList.contains('hidden')", timeout=10000)
+    check(BTV["saves"][-1]["seriesId"] is None and BTV["saves"][-1]["showLive"] is True and BTV["saves"][-1]["showSeries"] is True and BTV["saves"][-1]["id"].endswith("a1"), f"losmaken bewaart seriesId null: {BTV['saves'][-1]}")
+    # nieuwe serie
+    page.click("#btvSNew")
+    page.fill("#btvSTitle", "Haard-serie")
+    page.fill("#btvSCover", "https://bingrtv.bingr.online/haard/scover.jpg")
+    page.click("#btvSSave")
+    page.wait_for_function("() => document.querySelectorAll('#btvSList tr[data-sid]').length === 2", timeout=10000)
+    check(BTV["ssaves"][-1]["title"] == "Haard-serie" and "id" not in BTV["ssaves"][-1], "nieuwe serie opgeslagen")
     # nieuw item
     page.click("#btvNew")
     page.fill("#btvTitle", "Haardvuur")
     page.fill("#btvVideo", "https://bingrtv.bingr.online/haard/film.mp4")
     page.fill("#btvCover", "https://bingrtv.bingr.online/haard/cover.webp")
     page.fill("#btvPoster", "https://bingrtv.bingr.online/haard/poster.jpg")
+    page.select_option("#btvSeries", "00000000-0000-4000-8000-0000000000c2")
+    page.select_option("#btvPlace", "series")
+    page.fill("#btvSeason", "2")
     page.click("#btvCheck")
     page.wait_for_function("() => document.getElementById('btvCheckOut').textContent.includes('niet gevonden')", timeout=10000)
     check("bereikbaar" in page.inner_text("#btvCheckOut") and "4,29 GB" in page.inner_text("#btvCheckOut"), "uitslag controle")
@@ -1133,6 +1177,7 @@ def bingrtv_smoke(b, base, errors, calls):
     page.wait_for_function("() => document.querySelectorAll('#btvList tr[data-id]').length === 2", timeout=10000)
     check("Poster: noorse/poster.jpg" in page.inner_text("#btvList"), "poster in de lijst")
     check(BTV["saves"][-1]["title"] == "Haardvuur" and BTV["saves"][-1]["poster"].endswith("haard/poster.jpg") and BTV["saves"][-1]["visible"] is True and "id" not in BTV["saves"][-1], f"nieuw opgeslagen: {BTV['saves'][-1]}")
+    check(BTV["saves"][-1]["seriesId"].endswith("c2") and BTV["saves"][-1]["season"] == "2" and BTV["saves"][-1]["episode"] is None and BTV["saves"][-1]["showLive"] is False and BTV["saves"][-1]["showSeries"] is True, "serie, seizoen, lege aflevering en alleen Series")
     # andere host: foutmelding uit de server
     page.click("#btvNew")
     page.fill("#btvTitle", "Fout")
@@ -1144,12 +1189,16 @@ def bingrtv_smoke(b, base, errors, calls):
     page.click("#btvCancel")
     # verbergen
     page.click("[data-btv-vis='00000000-0000-4000-8000-0000000000a1']")
-    page.wait_for_function("() => document.querySelector(\"tr[data-id='00000000-0000-4000-8000-0000000000a1'] .chip\")?.textContent === 'Verborgen'", timeout=10000)
+    page.wait_for_function("() => document.querySelector(\"tr[data-id='00000000-0000-4000-8000-0000000000a1'] .chip.warn\")?.textContent === 'Verborgen'", timeout=10000)
     check(BTV["saves"][-1]["visible"] is False and BTV["saves"][-1]["id"] == "00000000-0000-4000-8000-0000000000a1", "verbergen bewaart id en zichtbaar=false")
     # verwijderen met bevestiging
     page.click("[data-btv-del='00000000-0000-4000-8000-0000000000b2']")
     page.wait_for_function("() => document.querySelectorAll('#btvList tr[data-id]').length === 1", timeout=10000)
     check(any("verwijderen" in d for d in dialogs) and BTV["deletes"] == ["00000000-0000-4000-8000-0000000000b2"], f"verwijderen na bevestiging: {dialogs}")
+    # serie verwijderen met uitleg dat de video's los blijven
+    page.click("[data-btv-sdel='00000000-0000-4000-8000-0000000000c2']")
+    page.wait_for_function("() => document.querySelectorAll('#btvSList tr[data-sid]').length === 1", timeout=10000)
+    check(any("blijven bestaan als losse" in d for d in dialogs) and BTV["sdeletes"] == ["00000000-0000-4000-8000-0000000000c2"], f"serie verwijderen na bevestiging: {dialogs}")
     page.select_option("#btvDays", "7")
     page.wait_for_timeout(300)
     page.close()

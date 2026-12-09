@@ -1185,3 +1185,5 @@ button.ins-s:hover:not(:disabled){background:#ffffff12;border-color:#ffffff26}
 .btv-days-chart{display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 .btv-col{flex:1;min-width:2px;height:2%;background:var(--red);border-radius:2px 2px 0 0}
 @media (max-width:760px){.btv-bars li{grid-template-columns:1fr;gap:4px}.btv-v{text-align:left}}
+.btv-ser{font-size:14px}
+.btv-ser .chip{display:inline-block;margin-top:4px}

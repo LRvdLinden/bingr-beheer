@@ -106,6 +106,9 @@
     bad_title: "Vul een titel in (hoogstens 120 tekens).", bad_description: "De beschrijving is ongeldig of te lang (hoogstens 2000 tekens).",
     bad_sort: "De volgorde moet een heel getal zijn tussen -100000 en 100000.", bad_video: "De video-link is ongeldig.", bad_cover: "De cover-link is ongeldig.", bad_poster: "De poster-link is ongeldig.",
     bad_video_hd: "De 1080p-link is ongeldig.", bad_days: "Ongeldige periode.",
+    // build 228: BingrTV-series
+    bad_series: "Deze serie bestaat niet (meer). Kies een andere serie of Geen.", bad_season: "Het seizoen moet een heel getal zijn van 1 tot 99.",
+    bad_episode: "De aflevering moet een heel getal zijn van 1 tot 9999 (leeg = volgende vrije nummer).", bad_placement: "Kies minstens één plek: Live TV, Series of beide.",
     bingrtv_not_configured: "De sleutel BINGRTV_KEY staat nog niet op de server (GitHub-secret in iptv-ios-appletv, workflow Backend).",
     // build 97
     invalid_token: "Ongeldige of verlopen link.", unknown_action: "Onbekende actie (vernieuw de pagina; het dashboard is misschien bijgewerkt).",
@@ -2835,13 +2838,25 @@
   const btvDur = (sec) => { const m = Math.round((sec || 0) / 60); return m < 60 ? `${nf.format(m)} min` : `${nf.format(Math.floor(m / 60))} u ${m % 60} min`; };
   const btvSize = (b) => (b == null ? "" : b >= 1e9 ? `${(b / 1e9).toFixed(2).replace(".", ",")} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
   const btvHost = (u) => String(u || "").replace(/^https:\/\/bingrtv\.bingr\.online\//, "");
-  let btvItems = [];
-  const btvForm = () => $("btvForm");
+  let btvItems = [], btvSeries = [];
+  const btvForm = () => $("btvForm"), btvSForm = () => $("btvSForm");
+  const BTV_PLACE = { both: "Live TV + Series", live: "Live TV", series: "Series" };
+  const btvPlaceOf = (i) => (i.showLive !== false && i.showSeries !== false ? "both" : i.showLive !== false ? "live" : "series");
+  const btvSeriesName = (id) => btvSeries.find((x) => x.id === id)?.title || "";
+  function btvFillSeriesSelect(sel) {
+    const el = $("btvSeries");
+    el.innerHTML = "";
+    const none = document.createElement("option"); none.value = ""; none.textContent = "Geen (losse video)"; el.appendChild(none);
+    btvSeries.forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = x.title + (x.visible ? "" : " (verborgen)"); el.appendChild(o); });
+    el.value = btvSeries.some((x) => x.id === sel) ? sel : "";
+  }
   function btvOpen(it) {
-    $("btvFormTitle").textContent = it ? "Item wijzigen" : "Nieuw item";
+    $("btvFormTitle").textContent = it ? "Video wijzigen" : "Nieuwe video";
     $("btvId").value = it?.id || ""; $("btvTitle").value = it?.title || ""; $("btvDesc").value = it?.description || "";
     $("btvVideo").value = it?.video || ""; $("btvCover").value = it?.cover || ""; $("btvPoster").value = it?.poster || ""; $("btvHd").value = it?.videoHd || "";
     $("btvSort").value = it ? String(it.sort) : "100"; $("btvVisible").checked = it ? it.visible : true;
+    $("btvPlace").value = it ? btvPlaceOf(it) : "both"; btvFillSeriesSelect(it?.seriesId || "");
+    $("btvSeason").value = it ? String(it.season || 1) : "1"; $("btvEpisode").value = it && it.seriesId ? String(it.episode || 1) : "";
     $("btvErr").textContent = ""; $("btvCheckOut").textContent = "";
     btvForm().classList.remove("hidden"); $("btvTitle").focus(); btvForm().scrollIntoView({ block: "nearest" });
   }
@@ -2849,12 +2864,21 @@
   const btvBody = () => ({
     title: $("btvTitle").value, description: $("btvDesc").value, video: $("btvVideo").value.trim(), cover: $("btvCover").value.trim(), poster: $("btvPoster").value.trim(),
     videoHd: $("btvHd").value.trim(), sort: $("btvSort").value.trim() === "" ? 100 : $("btvSort").value.trim(), visible: $("btvVisible").checked,
+    seriesId: $("btvSeries").value || null, season: $("btvSeason").value.trim() === "" ? 1 : $("btvSeason").value.trim(),
+    episode: $("btvEpisode").value.trim() === "" ? null : $("btvEpisode").value.trim(),
+    showLive: $("btvPlace").value !== "series", showSeries: $("btvPlace").value !== "live",
+  });
+  // een bestaande video opnieuw opslaan met één veld gewijzigd (verbergen/tonen): alle velden meesturen, ook de serie
+  const btvItemBody = (i, over = {}) => ({
+    id: i.id, title: i.title, description: i.description, video: i.video, cover: i.cover, poster: i.poster || "", videoHd: i.videoHd || "", sort: i.sort, visible: i.visible,
+    seriesId: i.seriesId || null, season: i.season || 1, episode: i.seriesId ? i.episode || 1 : null, showLive: i.showLive !== false, showSeries: i.showSeries !== false, ...over,
   });
   function btvRender() {
     const el = $("btvList");
-    if (!btvItems.length) { el.innerHTML = '<p class="sub">Nog geen items. Kies Nieuw item om de eerste op te voeren.</p>'; return; }
-    el.innerHTML = `<div class="srv-table"><table class="users btv-table"><thead><tr><th>Titel</th><th>Bestanden</th><th>Volgorde</th><th>Status</th><th>Sessies</th><th>Kijktijd</th><th></th></tr></thead><tbody>${btvItems.map((i) => `<tr data-id="${esc(i.id)}">
+    if (!btvItems.length) { el.innerHTML = '<p class="sub">Nog geen video’s. Kies Nieuwe video om de eerste op te voeren.</p>'; return; }
+    el.innerHTML = `<div class="srv-table"><table class="users btv-table"><thead><tr><th>Titel</th><th>Serie</th><th>Bestanden</th><th>Volgorde</th><th>Status</th><th>Sessies</th><th>Kijktijd</th><th></th></tr></thead><tbody>${btvItems.map((i) => `<tr data-id="${esc(i.id)}">
       <td class="em">${esc(i.title)}${i.description ? `<span class="u-mail">${esc(i.description.slice(0, 90))}${i.description.length > 90 ? "…" : ""}</span>` : ""}</td>
+      <td class="btv-ser">${i.seriesId ? `${esc(btvSeriesName(i.seriesId) || "(onbekende serie)")} · S${nf.format(i.season || 1)} E${nf.format(i.episode || 1)}` : '<span class="sub">Losse video</span>'}<span class="chip">${esc(BTV_PLACE[btvPlaceOf(i)])}</span></td>
       <td class="btv-files"><span class="sub">${esc(btvHost(i.video))}</span>${i.videoHd ? `<span class="sub">HD: ${esc(btvHost(i.videoHd))}</span>` : ""}<span class="sub">Cover: ${esc(btvHost(i.cover))}</span>${i.poster ? `<span class="sub">Poster: ${esc(btvHost(i.poster))}</span>` : ""}</td>
       <td>${nf.format(i.sort)}</td>
       <td><span class="chip ${i.visible ? "" : "warn"}">${i.visible ? "Zichtbaar" : "Verborgen"}</span></td>
@@ -2868,16 +2892,60 @@
       const i = by(b.dataset.btvVis);
       b.disabled = true;
       try {
-        await call("bingrtv_save", { id: i.id, title: i.title, description: i.description, video: i.video, cover: i.cover, poster: i.poster || "", videoHd: i.videoHd || "", sort: i.sort, visible: !i.visible });
-        toast(i.visible ? "Item verborgen." : "Item zichtbaar."); loadBingrTV();
+        await call("bingrtv_save", btvItemBody(i, { visible: !i.visible }));
+        toast(i.visible ? "Video verborgen." : "Video zichtbaar."); loadBingrTV();
       } catch (x) { if (x.code !== "auth") toast(btvErrText(x), true); b.disabled = false; }
     }));
     el.querySelectorAll("[data-btv-del]").forEach((b) => (b.onclick = async () => {
       const i = by(b.dataset.btvDel);
-      if (!confirm(`Item “${i.title}” verwijderen?\n\nDe sessies (kijkcijfers) van dit item gaan mee. De bestanden op de hosting blijven staan. Dit kan niet ongedaan worden gemaakt.`)) return;
+      if (!confirm(`Video “${i.title}” verwijderen? De kijkcijfers van deze video gaan mee; de bestanden op de hosting blijven staan.`)) return;
       b.disabled = true;
-      try { await call("bingrtv_delete", { id: i.id }); toast("Item verwijderd."); loadBingrTV(); }
+      try { await call("bingrtv_delete", { id: i.id }); toast("Video verwijderd."); loadBingrTV(); }
       catch (x) { if (x.code !== "auth") toast(btvErrText(x), true); b.disabled = false; }
+    }));
+  }
+  // ---- Series (build 228) ----
+  function btvSOpen(sr) {
+    $("btvSFormTitle").textContent = sr ? "Serie wijzigen" : "Nieuwe serie";
+    $("btvSId").value = sr?.id || ""; $("btvSTitle").value = sr?.title || ""; $("btvSDesc").value = sr?.description || "";
+    $("btvSCover").value = sr?.cover || ""; $("btvSPoster").value = sr?.poster || "";
+    $("btvSSort").value = sr ? String(sr.sort) : "100"; $("btvSVisible").checked = sr ? sr.visible : true;
+    $("btvSErr").textContent = ""; $("btvSCheckOut").textContent = "";
+    btvSForm().classList.remove("hidden"); $("btvSTitle").focus(); btvSForm().scrollIntoView({ block: "nearest" });
+  }
+  const btvSClose = () => { btvSForm().classList.add("hidden"); };
+  const btvSBody = () => ({
+    title: $("btvSTitle").value, description: $("btvSDesc").value, cover: $("btvSCover").value.trim(), poster: $("btvSPoster").value.trim(),
+    sort: $("btvSSort").value.trim() === "" ? 100 : $("btvSSort").value.trim(), visible: $("btvSVisible").checked,
+  });
+  function btvSRender() {
+    const el = $("btvSList");
+    if (!btvSeries.length) { el.innerHTML = '<p class="sub">Nog geen series. Kies Nieuwe serie om er een op te voeren.</p>'; return; }
+    el.innerHTML = `<div class="srv-table"><table class="users btv-table"><thead><tr><th>Serie</th><th>Bestanden</th><th>Volgorde</th><th>Status</th><th>Afleveringen</th><th></th></tr></thead><tbody>${btvSeries.map((x) => `<tr data-sid="${esc(x.id)}">
+      <td class="em">${esc(x.title)}${x.description ? `<span class="u-mail">${esc(x.description.slice(0, 90))}${x.description.length > 90 ? "…" : ""}</span>` : ""}</td>
+      <td class="btv-files"><span class="sub">Cover: ${esc(btvHost(x.cover))}</span>${x.poster ? `<span class="sub">Poster: ${esc(btvHost(x.poster))}</span>` : ""}</td>
+      <td>${nf.format(x.sort)}</td>
+      <td><span class="chip ${x.visible ? "" : "warn"}">${x.visible ? "Zichtbaar" : "Verborgen"}</span></td>
+      <td>${nf.format(x.episodes || 0)}</td>
+      <td class="btv-act"><button class="btn small ghost" type="button" data-btv-sedit="${esc(x.id)}">Wijzig</button>
+        <button class="btn small ghost" type="button" data-btv-svis="${esc(x.id)}">${x.visible ? "Verberg" : "Toon"}</button>
+        <button class="btn small ghost" type="button" data-btv-sdel="${esc(x.id)}">Verwijder</button></td></tr>`).join("")}</tbody></table></div>`;
+    const by = (id) => btvSeries.find((x) => x.id === id);
+    el.querySelectorAll("[data-btv-sedit]").forEach((b) => (b.onclick = () => btvSOpen(by(b.dataset.btvSedit))));
+    el.querySelectorAll("[data-btv-svis]").forEach((b) => (b.onclick = async () => {
+      const x = by(b.dataset.btvSvis);
+      b.disabled = true;
+      try {
+        await call("bingrtv_series_save", { id: x.id, title: x.title, description: x.description, cover: x.cover, poster: x.poster || "", sort: x.sort, visible: !x.visible });
+        toast(x.visible ? "Serie verborgen." : "Serie zichtbaar."); loadBingrTV();
+      } catch (e) { if (e.code !== "auth") toast(btvErrText(e), true); b.disabled = false; }
+    }));
+    el.querySelectorAll("[data-btv-sdel]").forEach((b) => (b.onclick = async () => {
+      const x = by(b.dataset.btvSdel);
+      if (!confirm(`Serie “${x.title}” verwijderen? De ${nf.format(x.episodes || 0)} video’s in deze serie blijven bestaan als losse video’s (ze verdwijnen niet uit Live TV of Series).`)) return;
+      b.disabled = true;
+      try { await call("bingrtv_series_delete", { id: x.id }); toast("Serie verwijderd; de video’s zijn los."); loadBingrTV(); }
+      catch (e) { if (e.code !== "auth") toast(btvErrText(e), true); b.disabled = false; }
     }));
   }
   function btvBars(rows, labelOf, total) {
@@ -2899,7 +2967,7 @@
       <h3>Per scherm</h3>${btvBars(s.bySurface, (r) => BTV_SURFACE[r.surface] || r.surface)}
       <h3>Per platform</h3>${btvBars(s.byPlatform, (r) => BTV_PLATFORM[r.platform] || r.platform)}
       <h3>Per apparaat (top 25)</h3>${btvBars(s.byDevice, (r) => r.device)}
-      <h3>Per video</h3>${btvBars(s.byItem, (r) => `${r.title || "(verwijderd)"} — Live ${nf.format(r.live)}, Series ${nf.format(r.series)}`)}
+      <h3>Per video</h3>${btvBars(s.byItem, (r) => `${r.title || "(verwijderd)"}${r.seriesTitle ? ` (${r.seriesTitle})` : ""} — Live ${nf.format(r.live)}, Series ${nf.format(r.series)}`)}
       <h3>Per dag</h3>${days.length ? `<div class="btv-days-chart" role="img" aria-label="Kijktijd per dag">${days.map((d) => `<span class="btv-col" data-h="${Math.round((d.seconds / maxDay) * 100)}" title="${esc(d.day)}: ${esc(btvDur(d.seconds))}, ${nf.format(d.sessions)} sessies"></span>`).join("")}</div>
         <p class="sub">${esc(days[0].day)} t/m ${esc(days[days.length - 1].day)} (Nederlandse tijd)${s.byDay.length > days.length ? ", laatste 120 dagen" : ""}.</p>` : '<p class="sub">Nog geen sessies.</p>'}`;
     // breedtes en hoogtes via element.style (de strikte CSP staat geen style-attributen toe)
@@ -2908,12 +2976,16 @@
   }
   async function loadBingrTV() {
     $("btvList").innerHTML = '<p class="sub">Laden…</p>';
-    try { btvItems = (await call("bingrtv_list")).items; } catch (e) { if (e.code !== "auth") $("btvList").innerHTML = `<p class="err">${esc(errText(e))}</p>`; return; }
+    $("btvSList").innerHTML = '<p class="sub">Laden…</p>';
+    try { const r = await call("bingrtv_list"); btvItems = r.items || []; btvSeries = r.series || []; } catch (e) { if (e.code !== "auth") { $("btvList").innerHTML = `<p class="err">${esc(errText(e))}</p>`; $("btvSList").innerHTML = ""; } return; }
+    btvSRender();
     btvRender();
     loadBingrTVStats();
   }
   $("btvRefresh").onclick = loadBingrTV;
   $("btvNew").onclick = () => btvOpen(null);
+  $("btvSNew").onclick = () => btvSOpen(null);
+  $("btvSCancel").onclick = btvSClose;
   $("btvCancel").onclick = btvClose;
   $("btvDays").onchange = loadBingrTVStats;
   $("btvCheck").onclick = async () => {
@@ -2933,7 +3005,28 @@
     err.textContent = ""; btn.disabled = true;
     try {
       await call("bingrtv_save", { ...(id ? { id } : {}), ...btvBody() });
-      toast(id ? "Item bijgewerkt." : "Item toegevoegd."); btvClose(); loadBingrTV();
+      toast(id ? "Video bijgewerkt." : "Video toegevoegd."); btvClose(); loadBingrTV();
+    } catch (x) { if (x.code !== "auth") err.textContent = btvErrText(x); }
+    finally { btn.disabled = false; }
+  });
+  $("btvSCheck").onclick = async () => {
+    const b = btvSBody(), out = $("btvSCheckOut"), btn = $("btvSCheck");
+    out.textContent = "Controleren…"; btn.disabled = true;
+    try {
+      const r = await call("bingrtv_check", { seriesCover: b.cover, seriesPoster: b.poster });
+      const line = (name, c) => (c ? `${name}: ${BTV_FILE[c.status] || c.status}${c.status === "invalid" ? ` (${BTV_REASON[c.reason] || c.reason})` : ""}${c.bytes != null && c.status === "ok" ? `, ${btvSize(c.bytes)}` : ""}` : "");
+      out.textContent = [line("Cover", r.seriesCover), line("Poster", r.seriesPoster)].filter(Boolean).join(" · ");
+      out.classList.toggle("lt-warn", !r.ok);
+    } catch (x) { if (x.code !== "auth") out.textContent = errText(x); }
+    finally { btn.disabled = false; }
+  };
+  btvSForm().addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const err = $("btvSErr"), btn = $("btvSSave"), id = $("btvSId").value;
+    err.textContent = ""; btn.disabled = true;
+    try {
+      await call("bingrtv_series_save", { ...(id ? { id } : {}), ...btvSBody() });
+      toast(id ? "Serie bijgewerkt." : "Serie toegevoegd."); btvSClose(); loadBingrTV();
     } catch (x) { if (x.code !== "auth") err.textContent = btvErrText(x); }
     finally { btn.disabled = false; }
   });

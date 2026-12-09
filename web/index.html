@@ -232,18 +232,42 @@
       </div>
     </section>
 
-    <!-- build 226: BingrTV (acties bingrtv_list, bingrtv_save, bingrtv_delete, bingrtv_check, bingrtv_stats) -->
+    <!-- build 226/228: BingrTV (acties bingrtv_list, bingrtv_save, bingrtv_delete, bingrtv_check, bingrtv_stats, bingrtv_series_save, bingrtv_series_delete) -->
     <section id="tab-bingrtv" class="tab hidden">
       <div class="row-head"><h1>BingrTV</h1>
-        <div class="head-btns"><button id="btvNew" class="btn small" type="button">Nieuw item</button><button id="btvRefresh" class="btn ghost small" type="button">Vernieuwen</button></div></div>
+        <div class="head-btns"><button id="btvSNew" class="btn small" type="button">Nieuwe serie</button><button id="btvNew" class="btn small" type="button">Nieuwe video</button><button id="btvRefresh" class="btn ghost small" type="button">Vernieuwen</button></div></div>
       <div class="panel lt-state">
-        <p class="sub">Eigen video&rsquo;s van Bingr op bingrtv.bingr.online. Plak de volledige adressen van de bestanden (alleen <b>https://bingrtv.bingr.online/&hellip;</b>; de video als .mp4, de cover als .jpg, .png of .webp). De apps krijgen korte, ondertekende links; in de database staat alleen het pad. Zichtbare items staan in Live TV en Series, niet in kinderprofielen.</p>
+        <p class="sub">Eigen video&rsquo;s van Bingr op bingrtv.bingr.online. Plak de volledige adressen van de bestanden (alleen <b>https://bingrtv.bingr.online/&hellip;</b>; de video als .mp4, de cover als .jpg, .png of .webp). De apps krijgen korte, ondertekende links; in de database staat alleen het pad. Per video kies je waar hij komt: Live TV (een extra tv-programma), Series, of beide. Een serie bundelt video&rsquo;s als afleveringen (seizoen en aflevering); een video zonder serie blijft een losse serie met één aflevering. Zichtbare items staan niet in kinderprofielen.</p>
       </div>
+      <form id="btvSForm" class="panel lt-panel hidden" novalidate>
+        <h2 id="btvSFormTitle">Nieuwe serie</h2>
+        <input id="btvSId" type="hidden">
+        <label>Titel van de serie<input id="btvSTitle" maxlength="120" autocomplete="off"></label>
+        <label>Beschrijving (optioneel)<textarea id="btvSDesc" rows="3" maxlength="2000"></textarea></label>
+        <label>Cover (16:9, jpg, png of webp)<input id="btvSCover" type="url" maxlength="600" autocomplete="off" placeholder="https://bingrtv.bingr.online/serie/cover.jpg"></label>
+        <label>Poster-URL (2:3, optioneel; zonder poster gebruikt Series de cover)<input id="btvSPoster" type="url" maxlength="600" autocomplete="off" placeholder="https://bingrtv.bingr.online/serie/poster.jpg"></label>
+        <div class="grid2 lt-grid">
+          <label>Volgorde<input id="btvSSort" inputmode="numeric" maxlength="7" autocomplete="off" value="100"><span class="sub">Laagste eerst; gelijk = nieuwste eerst.</span></label>
+          <label class="switch"><input id="btvSVisible" type="checkbox" role="switch" checked><span class="track"></span><span><b>Zichtbaar in de apps</b><br><span class="sub">Uit = de serie staat niet in Series; de video&rsquo;s blijven wel in Live TV als dat is aangevinkt.</span></span></label>
+        </div>
+        <div id="btvSCheckOut" class="sub lt-out" aria-live="polite"></div>
+        <div id="btvSErr" class="err" role="alert"></div>
+        <div class="form-btns lt-btns"><button id="btvSCheck" class="btn ghost" type="button">Controleer links</button><button id="btvSSave" class="btn" type="submit">Opslaan</button><button id="btvSCancel" class="btn ghost" type="button">Annuleren</button></div>
+      </form>
+      <div class="panel lt-panel"><h2>Series</h2><p class="sub">Een serie met video&rsquo;s als afleveringen. Verwijderen haalt alleen de serie weg: de video&rsquo;s blijven bestaan als losse video&rsquo;s.</p><div id="btvSList" aria-live="polite"><p class="sub">Laden…</p></div></div>
       <form id="btvForm" class="panel lt-panel hidden" novalidate>
-        <h2 id="btvFormTitle">Nieuw item</h2>
+        <h2 id="btvFormTitle">Nieuwe video</h2>
         <input id="btvId" type="hidden">
         <label>Titel<input id="btvTitle" maxlength="120" autocomplete="off"></label>
         <label>Beschrijving (optioneel)<textarea id="btvDesc" rows="3" maxlength="2000"></textarea></label>
+        <div class="grid2 lt-grid">
+          <label>Waar tonen<select id="btvPlace"><option value="both">Beide (Live TV en Series)</option><option value="live">Alleen Live TV</option><option value="series">Alleen Series</option></select></label>
+          <label>Serie<select id="btvSeries"><option value="">Geen (losse video)</option></select><span class="sub">Kies een serie om deze video als aflevering te plaatsen, of Geen om hem los te maken.</span></label>
+        </div>
+        <div class="grid2 lt-grid">
+          <label>Seizoen<input id="btvSeason" inputmode="numeric" maxlength="2" autocomplete="off" value="1"></label>
+          <label>Aflevering<input id="btvEpisode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="leeg = volgende vrije nummer"></label>
+        </div>
         <label>Video (mp4, hoogste kwaliteit, bv. 4K)<input id="btvVideo" type="url" maxlength="600" autocomplete="off" placeholder="https://bingrtv.bingr.online/map/film_4K.mp4"></label>
         <label>Cover (jpg, png of webp)<input id="btvCover" type="url" maxlength="600" autocomplete="off" placeholder="https://bingrtv.bingr.online/map/cover.jpg"></label>
         <label>Poster-URL (2:3, optioneel, voor Series; zonder poster gebruikt Series de cover)<input id="btvPoster" type="url" maxlength="600" autocomplete="off" placeholder="https://bingrtv.bingr.online/map/poster.jpg"></label>
@@ -256,7 +280,7 @@
         <div id="btvErr" class="err" role="alert"></div>
         <div class="form-btns lt-btns"><button id="btvCheck" class="btn ghost" type="button">Controleer links</button><button id="btvSave" class="btn" type="submit">Opslaan</button><button id="btvCancel" class="btn ghost" type="button">Annuleren</button></div>
       </form>
-      <div class="panel lt-panel"><h2>Items</h2><div id="btvList" aria-live="polite"><p class="sub">Laden…</p></div></div>
+      <div class="panel lt-panel"><h2>Video&rsquo;s</h2><div id="btvList" aria-live="polite"><p class="sub">Laden…</p></div></div>
       <div class="panel lt-panel">
         <div class="row-head"><h2>Kijkcijfers</h2>
           <label class="btv-days">Periode<select id="btvDays"><option value="7">7 dagen</option><option value="30" selected>30 dagen</option><option value="90">90 dagen</option><option value="365">1 jaar</option><option value="0">Alles</option></select></label></div>
