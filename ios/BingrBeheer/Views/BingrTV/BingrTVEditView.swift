@@ -4,6 +4,8 @@ import SwiftUI
 /// Plak volledige adressen van bingrtv.bingr.online; de server haalt er het pad uit en bewaart alleen dat.
 struct BingrTVEditView: View {
     let item: BingrTVItem?
+    /// beschikbare series voor de keuzelijst (build 228)
+    let series: [BingrTVSeries]
     let onSaved: () async -> Void
 
     @Environment(Session.self) private var session
@@ -16,6 +18,10 @@ struct BingrTVEditView: View {
     @State private var details = ""
     @State private var visible = true
     @State private var sortText = "100"
+    @State private var seriesId = ""
+    @State private var seasonText = "1"
+    @State private var episodeText = ""
+    @State private var placement: BingrTVPlacement = .both
     @State private var error = ""
     @State private var saving = false
     @State private var checking = false
@@ -30,6 +36,37 @@ struct BingrTVEditView: View {
                 TextField("Titel", text: $title)
                 TextField("Beschrijving (optioneel)", text: $details, axis: .vertical).lineLimit(2...6)
             } header: { Text("Video") }
+            Section {
+                Picker("Waar tonen", selection: $placement) {
+                    ForEach(BingrTVPlacement.allCases) { p in Text(p.title).tag(p) }
+                }
+                Picker("Serie", selection: $seriesId) {
+                    Text("Geen (losse video)").tag("")
+                    ForEach(series) { x in Text(x.visible ? x.title : x.title + " (" + String(localized: "verborgen") + ")").tag(x.id) }
+                }
+                if !seriesId.isEmpty {
+                    HStack {
+                        Text("Seizoen")
+                        Spacer()
+                        TextField("1", text: $seasonText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 100)
+                    }
+                    HStack {
+                        Text("Aflevering")
+                        Spacer()
+                        TextField("volgende vrije", text: $episodeText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 140)
+                    }
+                }
+            } header: {
+                Text("Plaatsing")
+            } footer: {
+                Text("Live TV toont de video als extra tv-programma, Series als aflevering van de gekozen serie. Zonder serie blijft de video een losse serie met één aflevering. Kies Geen om een video los te maken van zijn serie.")
+            }
             Section {
                 linkField("mp4-URL (hoogste kwaliteit, 4K)", text: $video)
                 linkField("Cover-URL (jpg, png of webp)", text: $cover)
@@ -125,6 +162,10 @@ struct BingrTVEditView: View {
         poster = it.poster ?? ""
         visible = it.visible
         sortText = String(it.sort)
+        placement = it.placement
+        seriesId = it.seriesId ?? ""
+        seasonText = String(it.season)
+        episodeText = it.seriesId == nil ? "" : String(it.episode)
     }
 
     private func runCheck() async {
@@ -147,6 +188,13 @@ struct BingrTVEditView: View {
         guard !title.trimmed.isEmpty else { error = APIError.text("bingrtv_title_missing"); return }
         guard !video.trimmed.isEmpty, !cover.trimmed.isEmpty else { error = APIError.text("bingrtv_links_missing"); return }
         guard let sort = Int(sortText.trimmed), (0...100000).contains(sort) else { error = APIError.text("bingrtv_bad_sort"); return }
+        let seasonValue: Int = Int(seasonText.trimmed) ?? 1
+        guard (1...99).contains(seasonValue) else { error = APIError.text("bad_season"); return }
+        var episodeParam: Any = NSNull()
+        if !seriesId.isEmpty, !episodeText.trimmed.isEmpty {
+            guard let e = Int(episodeText.trimmed), (1...9999).contains(e) else { error = APIError.text("bad_episode"); return }
+            episodeParam = e
+        }
         let params: [String: Any?] = [
             "id": item?.id, "title": title.trimmed, "description": details.trimmed,
             "video": video.trimmed, "cover": cover.trimmed,
@@ -155,6 +203,11 @@ struct BingrTVEditView: View {
             // leeg = geen poster (Series gebruikt dan de cover)
             "poster": poster.trimmed.isEmpty ? NSNull() : poster.trimmed,
             "visible": visible, "sort": sort,
+            // serie: leeg = losse video; lege aflevering = volgende vrije nummer in dat seizoen (de server kiest)
+            "seriesId": seriesId.isEmpty ? NSNull() : seriesId,
+            "season": seasonValue,
+            "episode": episodeParam,
+            "showLive": placement.showLive, "showSeries": placement.showSeries,
         ]
         saving = true
         defer { saving = false }

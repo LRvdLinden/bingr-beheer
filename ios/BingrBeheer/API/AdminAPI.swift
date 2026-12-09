@@ -235,6 +235,11 @@ struct APIError: Error, LocalizedError {
         "bad_video_hd": "De 1080p-URL moet een adres op bingrtv.bingr.online zijn.",
         "bad_sort": "Volgorde: een heel getal.",
         "bad_poster": "De poster-URL moet een adres op bingrtv.bingr.online zijn (jpg, png of webp).",
+        // build 228: series en afleveringen (zelfde teksten als web/admin.js)
+        "bad_series": "Deze serie bestaat niet (meer). Kies een andere serie of Geen.",
+        "bad_season": "Het seizoen moet een heel getal zijn van 1 tot 99.",
+        "bad_episode": "De aflevering moet een heel getal zijn van 1 tot 9999 (leeg = volgende vrije nummer).",
+        "bad_placement": "Kies minstens één plek: Live TV, Series of beide.",
         "bingrtv_not_configured": "BingrTV is nog niet ingericht op de server (BINGRTV_KEY en het schema; workflow Backend in iptv-ios-appletv).",
     ]
 }

@@ -2,6 +2,15 @@
  "_info": "Interne changelog van de Beheer-app (BingrBeheer). Alleen zichtbaar in de tab Downloads van het beheer; NOOIT in docs/changelog.json van iptv-ios-appletv of op bingr.online. Nieuwste build bovenaan; per punt type new, improved of fixed en de tekst in nl. Geen persoonsgegevens of geheimen. Notities maken: python3 tools/beheer_notes.py <build>.",
  "builds": [
   {
+   "build": 68,
+   "version": "1.0.0",
+   "date": "2026-12-09",
+   "items": [
+    {"type": "new", "nl": "BingrTV: series opvoeren en bewerken, video's als aflevering (seizoen en aflevering) in een serie plaatsen of losmaken, en kiezen waar een video komt: Live TV, Series of beide"},
+    {"type": "improved", "nl": "BingrTV: in de lijst staat per video de serie met S1 E2 en de plek; bij de kijkcijfers staat de serie achter de video"}
+   ]
+  },
+  {
    "build": 67,
    "version": "1.0.0",
    "date": "2026-12-08",

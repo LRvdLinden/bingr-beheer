@@ -17,6 +17,18 @@ struct BingrTVItem: Identifiable, Hashable {
     let plays: Int
     let seconds: Int
     let createdAt: Date?
+    /// build 228: serie waartoe de video als aflevering behoort (nil = losse video)
+    let seriesId: String?
+    let season: Int
+    let episode: Int
+    let showLive: Bool
+    let showSeries: Bool
+
+    /// Plaatsing als keuze (Live TV / Series / Beide).
+    var placement: BingrTVPlacement {
+        if showLive && showSeries { return .both }
+        return showLive ? .live : .series
+    }
 
     init(_ j: JSON) {
         id = j["id"].text ?? ""
@@ -31,14 +43,77 @@ struct BingrTVItem: Identifiable, Hashable {
         plays = j["plays"].int ?? 0
         seconds = j["seconds"].int ?? 0
         createdAt = j["createdAt"].date
+        let sid: String? = j["seriesId"].text
+        seriesId = (sid?.isEmpty ?? true) ? nil : sid
+        season = j["season"].int ?? 1
+        episode = j["episode"].int ?? 1
+        showLive = j["showLive"].bool ?? true
+        showSeries = j["showSeries"].bool ?? true
+    }
+}
+
+/// Waar een video getoond wordt (build 228).
+enum BingrTVPlacement: String, CaseIterable, Identifiable {
+    case both, live, series
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .both: return String(localized: "Beide (Live TV en Series)")
+        case .live: return String(localized: "Alleen Live TV")
+        case .series: return String(localized: "Alleen Series")
+        }
+    }
+    /// Kort label voor in de lijst.
+    var label: String {
+        switch self {
+        case .both: return String(localized: "Live TV + Series")
+        case .live: return String(localized: "Live TV")
+        case .series: return String(localized: "Series")
+        }
+    }
+    var showLive: Bool { self != .series }
+    var showSeries: Bool { self != .live }
+}
+
+/// Serie (build 228): bundelt video's als afleveringen. Actie `bingrtv_list` (veld `series`), `bingrtv_series_save`, `bingrtv_series_delete`.
+struct BingrTVSeries: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let description: String
+    let cover: String
+    let poster: String?
+    let visible: Bool
+    let sort: Int
+    let episodes: Int
+    let createdAt: Date?
+
+    init(_ j: JSON) {
+        id = j["id"].text ?? ""
+        title = j["title"].text ?? ""
+        description = j["description"].text ?? ""
+        cover = j["cover"].text ?? ""
+        poster = j["poster"].text
+        visible = j["visible"].bool ?? true
+        sort = j["sort"].int ?? 100
+        episodes = j["episodes"].int ?? 0
+        createdAt = j["createdAt"].date
     }
 }
 
 struct BingrTVList {
     let items: [BingrTVItem]
+    let series: [BingrTVSeries]
 
     init(_ j: JSON) {
         items = j["items"].array.map(BingrTVItem.init).filter { !$0.id.isEmpty }
+        series = j["series"].array.map(BingrTVSeries.init).filter { !$0.id.isEmpty }
+    }
+
+    /// Titel van een serie (leeg als onbekend).
+    func seriesTitle(_ id: String?) -> String {
+        guard let id else { return "" }
+        return series.first { $0.id == id }?.title ?? ""
     }
 }
 
@@ -69,12 +144,16 @@ struct BingrTVCheck {
     let cover: BingrTVFileCheck?
     let videoHd: BingrTVFileCheck?
     let poster: BingrTVFileCheck?
+    let seriesCover: BingrTVFileCheck?
+    let seriesPoster: BingrTVFileCheck?
 
     init(_ j: JSON) {
         video = BingrTVFileCheck(j["video"])
         cover = BingrTVFileCheck(j["cover"])
         videoHd = BingrTVFileCheck(j["videoHd"])
         poster = BingrTVFileCheck(j["poster"])
+        seriesCover = BingrTVFileCheck(j["seriesCover"])
+        seriesPoster = BingrTVFileCheck(j["seriesPoster"])
     }
 }
 
@@ -86,19 +165,22 @@ struct BingrTVSplit: Identifiable, Hashable {
     let seconds: Int
     let live: Int
     let series: Int
+    /// build 228: titel van de serie waartoe de video behoort (alleen bij byItem)
+    let seriesTitle: String?
 
-    init(id: String, label: String, sessions: Int, seconds: Int, live: Int, series: Int) {
+    init(id: String, label: String, sessions: Int, seconds: Int, live: Int, series: Int, seriesTitle: String? = nil) {
         self.id = id
         self.label = label
         self.sessions = sessions
         self.seconds = seconds
         self.live = live
         self.series = series
+        self.seriesTitle = seriesTitle
     }
 
     /// Dezelfde rij met een leesbaar label (platform- of schermnaam).
     static func relabeled(_ r: BingrTVSplit, _ label: String) -> BingrTVSplit {
-        BingrTVSplit(id: r.id, label: label, sessions: r.sessions, seconds: r.seconds, live: r.live, series: r.series)
+        BingrTVSplit(id: r.id, label: label, sessions: r.sessions, seconds: r.seconds, live: r.live, series: r.series, seriesTitle: r.seriesTitle)
     }
 
     init(label: String, _ j: JSON) {
@@ -108,6 +190,8 @@ struct BingrTVSplit: Identifiable, Hashable {
         seconds = j["seconds"].int ?? 0
         live = j["live"].int ?? 0
         series = j["series"].int ?? 0
+        let st: String? = j["seriesTitle"].text
+        seriesTitle = (st?.isEmpty ?? true) ? nil : st
     }
 }
 
