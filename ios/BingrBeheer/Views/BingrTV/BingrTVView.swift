@@ -62,18 +62,35 @@ struct BingrTVView: View {
         .task(id: periodRaw) { await loadStats() }
     }
 
-    // MARK: series
+    // MARK: series met afleveringen (build 229)
+
+    /// Afleveringen van een serie, gesorteerd op seizoen, aflevering en volgorde.
+    private func episodes(of s: BingrTVSeries, in l: BingrTVList) -> [BingrTVItem] {
+        l.items.filter { $0.seriesId == s.id }.sorted { a, b in
+            if a.season != b.season { return a.season < b.season }
+            if a.episode != b.episode { return a.episode < b.episode }
+            return a.sort < b.sort
+        }
+    }
+
+    /// Losse video's: zonder serie, of met een serie die niet (meer) bestaat.
+    private func looseItems(in l: BingrTVList) -> [BingrTVItem] {
+        let ids = Set(l.series.map { $0.id })
+        return l.items.filter { it in
+            guard let sid = it.seriesId else { return true }
+            return !ids.contains(sid)
+        }
+    }
 
     private var seriesCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: String(localized: "Series"), subtitle: String(localized: "Bundelen video's als afleveringen; verwijderen laat de video's los"))
+        VStack(alignment: .leading, spacing: 14) {
+            CardHeader(title: String(localized: "Series"), subtitle: String(localized: "Per serie poster en cover, met de afleveringen eronder; tik om te bewerken"))
             if let l = list {
                 if l.series.isEmpty {
                     EmptyText(text: String(localized: "Nog geen series. Tik op + om er een op te voeren."))
                 }
                 ForEach(l.series) { x in
-                    Button { editingSeries = SeriesTarget(series: x) } label: { seriesRow(x) }
-                        .buttonStyle(.plain)
+                    seriesBlock(x, in: l)
                     if x.id != l.series.last?.id { Divider().overlay(Color.white.opacity(0.08)) }
                 }
             } else if error == nil {
@@ -83,36 +100,65 @@ struct BingrTVView: View {
         .card()
     }
 
-    private func seriesRow(_ x: BingrTVSeries) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(x.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                HStack(spacing: 6) {
-                    Chip(text: x.visible ? String(localized: "Zichtbaar") : String(localized: "Verborgen"), tone: x.visible ? .good : .warn)
-                    Text(Fmt.plural(x.episodes, String(localized: "aflevering"), String(localized: "afleveringen")))
-                        .font(.caption).foregroundStyle(Color.textSecondary)
-                    Text("volgorde \(x.sort)").font(.caption).foregroundStyle(Color.textSecondary)
+    private func seriesBlock(_ x: BingrTVSeries, in l: BingrTVList) -> some View {
+        let eps = episodes(of: x, in: l)
+        return VStack(alignment: .leading, spacing: 12) {
+            Button { editingSeries = SeriesTarget(series: x) } label: { seriesHead(x) }
+                .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 12) {
+                if eps.isEmpty {
+                    Text("Nog geen afleveringen. Verplaats een video hierheen via Wijzig.")
+                        .font(.caption).foregroundStyle(Color.textDim)
+                }
+                ForEach(eps) { it in
+                    Button { editing = EditTarget(item: it) } label: { videoRow(it, inSeries: true, artHeight: 54) }
+                        .buttonStyle(.plain)
                 }
             }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.textDim)
+            .padding(.leading, 14)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Color.white.opacity(0.12)).frame(width: 2)
+            }
+        }
+        .opacity(x.visible ? 1 : 0.65)
+    }
+
+    private func seriesHead(_ x: BingrTVSeries) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            BingrTVArt(posterURL: x.posterView, coverURL: x.coverView, height: 108)
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(x.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                    if !x.description.isEmpty {
+                        Text(x.description).font(.caption).foregroundStyle(Color.textSecondary).lineLimit(3).multilineTextAlignment(.leading)
+                    }
+                    HStack(spacing: 6) {
+                        Chip(text: x.visible ? String(localized: "Zichtbaar") : String(localized: "Verborgen"), tone: x.visible ? .good : .warn)
+                        Chip(text: Fmt.plural(x.episodes, String(localized: "aflevering"), String(localized: "afleveringen")))
+                    }
+                    Text("volgorde \(x.sort)").font(.caption).foregroundStyle(Color.textDim)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.textDim)
+            }
         }
         .contentShape(Rectangle())
     }
 
-    // MARK: video's
+    // MARK: losse video's
 
     private var itemsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardHeader(title: String(localized: "Video's"), subtitle: String(localized: "Per video kies je Live TV, Series of beide; in een serie is een video een aflevering"))
+            CardHeader(title: String(localized: "Losse video's"), subtitle: String(localized: "Video's die niet in een serie zitten; per video kies je Live TV, Series of beide"))
             if let l = list {
-                if l.items.isEmpty {
-                    EmptyText(text: String(localized: "Nog geen video's. Tik op + om er een op te voeren."))
+                let loose = looseItems(in: l)
+                if loose.isEmpty {
+                    EmptyText(text: l.items.isEmpty ? String(localized: "Nog geen video's. Tik op + om er een op te voeren.") : String(localized: "Alle video's zitten in een serie."))
                 }
-                ForEach(l.items) { it in
-                    Button { editing = EditTarget(item: it) } label: { row(it, seriesName: l.seriesTitle(it.seriesId)) }
+                ForEach(loose) { it in
+                    Button { editing = EditTarget(item: it) } label: { videoRow(it, inSeries: false, artHeight: 72) }
                         .buttonStyle(.plain)
-                    if it.id != l.items.last?.id { Divider().overlay(Color.white.opacity(0.08)) }
+                    if it.id != loose.last?.id { Divider().overlay(Color.white.opacity(0.08)) }
                 }
             } else if error == nil {
                 ProgressView().frame(maxWidth: .infinity)
@@ -121,27 +167,50 @@ struct BingrTVView: View {
         .card()
     }
 
-    private func row(_ it: BingrTVItem, seriesName: String) -> some View {
+    /// Rij van een video: poster en cover (naast de tekst op iPad, erboven op iPhone) en de gegevens.
+    @ViewBuilder private func videoRow(_ it: BingrTVItem, inSeries: Bool, artHeight: CGFloat) -> some View {
+        if sizeClass == .regular {
+            HStack(alignment: .top, spacing: 12) {
+                BingrTVArt(posterURL: it.posterView, coverURL: it.coverView, height: artHeight, captions: false)
+                videoText(it, inSeries: inSeries)
+            }
+            .contentShape(Rectangle())
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                BingrTVArt(posterURL: it.posterView, coverURL: it.coverView, height: artHeight, captions: false)
+                videoText(it, inSeries: inSeries)
+            }
+            .contentShape(Rectangle())
+        }
+    }
+
+    private func videoText(_ it: BingrTVItem, inSeries: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
+                if inSeries {
+                    Text(verbatim: "S\(it.season) E\(it.episode)").font(.caption.weight(.bold)).foregroundStyle(Color.bingrRed)
+                }
                 Text(it.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                if it.seriesId != nil {
-                    Text(verbatim: "\(seriesName.isEmpty ? String(localized: "Onbekende serie") : seriesName) · S\(it.season) E\(it.episode)")
-                        .font(.caption).foregroundStyle(Color.textSecondary)
+                if !it.description.isEmpty {
+                    Text(it.description).font(.caption).foregroundStyle(Color.textSecondary).lineLimit(2).multilineTextAlignment(.leading)
                 }
                 HStack(spacing: 6) {
                     Chip(text: it.visible ? String(localized: "Zichtbaar") : String(localized: "Verborgen"), tone: it.visible ? .good : .warn)
-                    Chip(text: it.placement.label)
+                    Chip(text: placementText(it))
                     if it.videoHd != nil { Chip(text: "1080p") }
-                    Text("volgorde \(it.sort)").font(.caption).foregroundStyle(Color.textSecondary)
+                    if !inSeries { Chip(text: it.seriesId == nil ? String(localized: "Losse video") : String(localized: "Onbekende serie")) }
                 }
-                Text("\(Fmt.plural(it.plays, String(localized: "sessie"), String(localized: "sessies"))) · \(Fmt.duration(seconds: it.seconds))")
+                Text("\(Fmt.plural(it.plays, String(localized: "sessie"), String(localized: "sessies"))) · \(Fmt.duration(seconds: it.seconds)) · volgorde \(it.sort)")
                     .font(.caption).foregroundStyle(Color.textDim)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.textDim)
         }
-        .contentShape(Rectangle())
+        .opacity(it.visible ? 1 : 0.65)
+    }
+
+    private func placementText(_ it: BingrTVItem) -> String {
+        it.placement.label
     }
 
     // MARK: analytics

@@ -2,6 +2,14 @@
  "_info": "Interne changelog van de Beheer-app (BingrBeheer). Alleen zichtbaar in de tab Downloads van het beheer; NOOIT in docs/changelog.json van iptv-ios-appletv of op bingr.online. Nieuwste build bovenaan; per punt type new, improved of fixed en de tekst in nl. Geen persoonsgegevens of geheimen. Notities maken: python3 tools/beheer_notes.py <build>.",
  "builds": [
   {
+   "build": 69,
+   "version": "1.0.0",
+   "date": "2026-12-09",
+   "items": [
+    {"type": "improved", "nl": "BingrTV: nieuwe indeling met de covers duidelijk zichtbaar: per serie een kaart met poster (2:3) en cover (16:9), de afleveringen (op seizoen en aflevering) ingesprongen eronder en daarna een blok Losse video's"}
+   ]
+  },
+  {
    "build": 68,
    "version": "1.0.0",
    "date": "2026-12-09",

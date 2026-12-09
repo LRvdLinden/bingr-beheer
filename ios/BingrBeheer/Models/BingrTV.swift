@@ -17,6 +17,9 @@ struct BingrTVItem: Identifiable, Hashable {
     let plays: Int
     let seconds: Int
     let createdAt: Date?
+    /// build 229: ondertekende voorbeeldlinks (1 uur geldig) van cover (16:9) en poster (2:3), of nil
+    let coverView: String?
+    let posterView: String?
     /// build 228: serie waartoe de video als aflevering behoort (nil = losse video)
     let seriesId: String?
     let season: Int
@@ -43,6 +46,8 @@ struct BingrTVItem: Identifiable, Hashable {
         plays = j["plays"].int ?? 0
         seconds = j["seconds"].int ?? 0
         createdAt = j["createdAt"].date
+        coverView = j["coverView"].text
+        posterView = j["posterView"].text
         let sid: String? = j["seriesId"].text
         seriesId = (sid?.isEmpty ?? true) ? nil : sid
         season = j["season"].int ?? 1
@@ -87,6 +92,9 @@ struct BingrTVSeries: Identifiable, Hashable {
     let sort: Int
     let episodes: Int
     let createdAt: Date?
+    /// build 229: ondertekende voorbeeldlinks (1 uur geldig) van cover (16:9) en poster (2:3), of nil
+    let coverView: String?
+    let posterView: String?
 
     init(_ j: JSON) {
         id = j["id"].text ?? ""
@@ -98,6 +106,8 @@ struct BingrTVSeries: Identifiable, Hashable {
         sort = j["sort"].int ?? 100
         episodes = j["episodes"].int ?? 0
         createdAt = j["createdAt"].date
+        coverView = j["coverView"].text
+        posterView = j["posterView"].text
     }
 }
 
