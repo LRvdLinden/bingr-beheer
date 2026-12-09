@@ -2877,7 +2877,7 @@
   const btvPic = (url, kind, alt) => (url
     ? `<figure class="btv-fig btv-${kind}"><img class="btv-img" src="${esc(url)}" alt="${esc(alt)}" loading="lazy"><figcaption>${kind === "poster" ? "Poster 2:3" : "Cover 16:9"}</figcaption></figure>`
     : `<figure class="btv-fig btv-${kind}"><span class="btv-img btv-none">${kind === "poster" ? "Geen poster" : "Geen cover"}</span><figcaption>${kind === "poster" ? "Poster 2:3" : "Cover 16:9"}</figcaption></figure>`);
-  const btvArt = (x, size) => `<div class="btv-art btv-art-${size}">${btvPic(x.posterView, "poster", `Poster van ${x.title}`)}${btvPic(x.coverView, "cover", `Cover van ${x.title}`)}</div>`;
+  const btvArt = (x, size) => `<div class="btv-art btv-art-${size}">${btvPic(x.posterView, "poster", `Poster van ${x.title}`)}</div>`;
   const btvActions = (i) => `<div class="btv-act"><button class="btn small ghost" type="button" data-btv-edit="${esc(i.id)}">Wijzig</button>
         <button class="btn small ghost" type="button" data-btv-vis="${esc(i.id)}">${i.visible ? "Verberg" : "Toon"}</button>
         <button class="btn small ghost" type="button" data-btv-del="${esc(i.id)}">Verwijder</button></div>`;
