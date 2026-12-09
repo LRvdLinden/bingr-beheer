@@ -2873,19 +2873,27 @@
     id: i.id, title: i.title, description: i.description, video: i.video, cover: i.cover, poster: i.poster || "", videoHd: i.videoHd || "", sort: i.sort, visible: i.visible,
     seriesId: i.seriesId || null, season: i.season || 1, episode: i.seriesId ? i.episode || 1 : null, showLive: i.showLive !== false, showSeries: i.showSeries !== false, ...over,
   });
-  function btvRender() {
-    const el = $("btvList");
-    if (!btvItems.length) { el.innerHTML = '<p class="sub">Nog geen video’s. Kies Nieuwe video om de eerste op te voeren.</p>'; return; }
-    el.innerHTML = `<div class="srv-table"><table class="users btv-table"><thead><tr><th>Titel</th><th>Serie</th><th>Bestanden</th><th>Volgorde</th><th>Status</th><th>Sessies</th><th>Kijktijd</th><th></th></tr></thead><tbody>${btvItems.map((i) => `<tr data-id="${esc(i.id)}">
-      <td class="em">${esc(i.title)}${i.description ? `<span class="u-mail">${esc(i.description.slice(0, 90))}${i.description.length > 90 ? "…" : ""}</span>` : ""}</td>
-      <td class="btv-ser">${i.seriesId ? `${esc(btvSeriesName(i.seriesId) || "(onbekende serie)")} · S${nf.format(i.season || 1)} E${nf.format(i.episode || 1)}` : '<span class="sub">Losse video</span>'}<span class="chip">${esc(BTV_PLACE[btvPlaceOf(i)])}</span></td>
-      <td class="btv-files"><span class="sub">${esc(btvHost(i.video))}</span>${i.videoHd ? `<span class="sub">HD: ${esc(btvHost(i.videoHd))}</span>` : ""}<span class="sub">Cover: ${esc(btvHost(i.cover))}</span>${i.poster ? `<span class="sub">Poster: ${esc(btvHost(i.poster))}</span>` : ""}</td>
-      <td>${nf.format(i.sort)}</td>
-      <td><span class="chip ${i.visible ? "" : "warn"}">${i.visible ? "Zichtbaar" : "Verborgen"}</span></td>
-      <td>${nf.format(i.plays)}</td><td>${esc(btvDur(i.seconds))}</td>
-      <td class="btv-act"><button class="btn small ghost" type="button" data-btv-edit="${esc(i.id)}">Wijzig</button>
+  // Build 229: voorbeeldafbeeldingen (poster 2:3 en cover 16:9) en afleveringen onder hun serie
+  const btvPic = (url, kind, alt) => (url
+    ? `<figure class="btv-fig btv-${kind}"><img class="btv-img" src="${esc(url)}" alt="${esc(alt)}" loading="lazy"><figcaption>${kind === "poster" ? "Poster 2:3" : "Cover 16:9"}</figcaption></figure>`
+    : `<figure class="btv-fig btv-${kind}"><span class="btv-img btv-none">${kind === "poster" ? "Geen poster" : "Geen cover"}</span><figcaption>${kind === "poster" ? "Poster 2:3" : "Cover 16:9"}</figcaption></figure>`);
+  const btvArt = (x, size) => `<div class="btv-art btv-art-${size}">${btvPic(x.posterView, "poster", `Poster van ${x.title}`)}${btvPic(x.coverView, "cover", `Cover van ${x.title}`)}</div>`;
+  const btvActions = (i) => `<div class="btv-act"><button class="btn small ghost" type="button" data-btv-edit="${esc(i.id)}">Wijzig</button>
         <button class="btn small ghost" type="button" data-btv-vis="${esc(i.id)}">${i.visible ? "Verberg" : "Toon"}</button>
-        <button class="btn small ghost" type="button" data-btv-del="${esc(i.id)}">Verwijder</button></td></tr>`).join("")}</tbody></table></div>`;
+        <button class="btn small ghost" type="button" data-btv-del="${esc(i.id)}">Verwijder</button></div>`;
+  const btvVideoCard = (i, inSeries) => `<article class="btv-card btv-video${i.visible ? "" : " btv-off"}" data-id="${esc(i.id)}">
+      ${btvArt(i, inSeries ? "s" : "m")}
+      <div class="btv-info">
+        <h3>${inSeries ? `<span class="btv-ep">S${nf.format(i.season || 1)} E${nf.format(i.episode || 1)}</span>` : ""}${esc(i.title)}</h3>
+        ${i.description ? `<p class="sub btv-desc">${esc(i.description.slice(0, 160))}${i.description.length > 160 ? "…" : ""}</p>` : ""}
+        <div class="btv-chips"><span class="chip">${esc(BTV_PLACE[btvPlaceOf(i)])}</span><span class="chip ${i.visible ? "" : "warn"}">${i.visible ? "Zichtbaar" : "Verborgen"}</span>${inSeries ? "" : '<span class="chip">Losse video</span>'}</div>
+        <p class="sub btv-meta">${nf.format(i.plays)} ${i.plays === 1 ? "sessie" : "sessies"} · ${esc(btvDur(i.seconds))} · volgorde ${nf.format(i.sort)}</p>
+        <details class="btv-files"><summary>Bestanden</summary><span class="sub">${esc(btvHost(i.video))}</span>${i.videoHd ? `<span class="sub">HD: ${esc(btvHost(i.videoHd))}</span>` : ""}<span class="sub">Cover: ${esc(btvHost(i.cover))}</span>${i.poster ? `<span class="sub">Poster: ${esc(btvHost(i.poster))}</span>` : ""}</details>
+        ${btvActions(i)}
+      </div></article>`;
+  const btvEpisodes = (id) => btvItems.filter((i) => i.seriesId === id).sort((a, b) => (a.season || 1) - (b.season || 1) || (a.episode || 1) - (b.episode || 1) || a.sort - b.sort);
+  function btvWire(el) {
+    el.querySelectorAll("img.btv-img").forEach((im) => im.addEventListener("error", () => { const n = document.createElement("span"); n.className = "btv-img btv-none"; n.textContent = "Niet te laden"; im.replaceWith(n); }));
     const by = (id) => btvItems.find((x) => x.id === id);
     el.querySelectorAll("[data-btv-edit]").forEach((b) => (b.onclick = () => btvOpen(by(b.dataset.btvEdit))));
     el.querySelectorAll("[data-btv-vis]").forEach((b) => (b.onclick = async () => {
@@ -2904,6 +2912,13 @@
       catch (x) { if (x.code !== "auth") toast(btvErrText(x), true); b.disabled = false; }
     }));
   }
+  function btvRender() {
+    const el = $("btvList");
+    const loose = btvItems.filter((i) => !i.seriesId);
+    if (!btvItems.length) { el.innerHTML = '<p class="sub">Nog geen video’s. Kies Nieuwe video om de eerste op te voeren.</p>'; return; }
+    el.innerHTML = loose.length ? `<div class="btv-grid">${loose.map((i) => btvVideoCard(i, false)).join("")}</div>` : '<p class="sub">Alle video’s zitten in een serie.</p>';
+    btvWire(el);
+  }
   // ---- Series (build 228) ----
   function btvSOpen(sr) {
     $("btvSFormTitle").textContent = sr ? "Serie wijzigen" : "Nieuwe serie";
@@ -2921,15 +2936,22 @@
   function btvSRender() {
     const el = $("btvSList");
     if (!btvSeries.length) { el.innerHTML = '<p class="sub">Nog geen series. Kies Nieuwe serie om er een op te voeren.</p>'; return; }
-    el.innerHTML = `<div class="srv-table"><table class="users btv-table"><thead><tr><th>Serie</th><th>Bestanden</th><th>Volgorde</th><th>Status</th><th>Afleveringen</th><th></th></tr></thead><tbody>${btvSeries.map((x) => `<tr data-sid="${esc(x.id)}">
-      <td class="em">${esc(x.title)}${x.description ? `<span class="u-mail">${esc(x.description.slice(0, 90))}${x.description.length > 90 ? "…" : ""}</span>` : ""}</td>
-      <td class="btv-files"><span class="sub">Cover: ${esc(btvHost(x.cover))}</span>${x.poster ? `<span class="sub">Poster: ${esc(btvHost(x.poster))}</span>` : ""}</td>
-      <td>${nf.format(x.sort)}</td>
-      <td><span class="chip ${x.visible ? "" : "warn"}">${x.visible ? "Zichtbaar" : "Verborgen"}</span></td>
-      <td>${nf.format(x.episodes || 0)}</td>
-      <td class="btv-act"><button class="btn small ghost" type="button" data-btv-sedit="${esc(x.id)}">Wijzig</button>
-        <button class="btn small ghost" type="button" data-btv-svis="${esc(x.id)}">${x.visible ? "Verberg" : "Toon"}</button>
-        <button class="btn small ghost" type="button" data-btv-sdel="${esc(x.id)}">Verwijder</button></td></tr>`).join("")}</tbody></table></div>`;
+    el.innerHTML = btvSeries.map((x) => { const eps = btvEpisodes(x.id); return `<section class="btv-serie${x.visible ? "" : " btv-off"}" data-sid="${esc(x.id)}">
+      <div class="btv-card btv-head">
+        ${btvArt(x, "l")}
+        <div class="btv-info">
+          <h3>${esc(x.title)}</h3>
+          ${x.description ? `<p class="sub btv-desc">${esc(x.description.slice(0, 220))}${x.description.length > 220 ? "…" : ""}</p>` : ""}
+          <div class="btv-chips"><span class="chip ${x.visible ? "" : "warn"}">${x.visible ? "Zichtbaar" : "Verborgen"}</span><span class="chip">${nf.format(x.episodes || 0)} ${x.episodes === 1 ? "aflevering" : "afleveringen"}</span></div>
+          <p class="sub btv-meta">Volgorde ${nf.format(x.sort)}</p>
+          <details class="btv-files"><summary>Bestanden</summary><span class="sub">Cover: ${esc(btvHost(x.cover))}</span>${x.poster ? `<span class="sub">Poster: ${esc(btvHost(x.poster))}</span>` : ""}</details>
+          <div class="btv-act"><button class="btn small ghost" type="button" data-btv-sedit="${esc(x.id)}">Wijzig</button>
+            <button class="btn small ghost" type="button" data-btv-svis="${esc(x.id)}">${x.visible ? "Verberg" : "Toon"}</button>
+            <button class="btn small ghost" type="button" data-btv-sdel="${esc(x.id)}">Verwijder</button></div>
+        </div>
+      </div>
+      <div class="btv-eps">${eps.length ? eps.map((i) => btvVideoCard(i, true)).join("") : '<p class="sub">Nog geen afleveringen. Verplaats een video hierheen via Wijzig, of voer een nieuwe video op met deze serie.</p>'}</div></section>`; }).join("");
+    btvWire(el);
     const by = (id) => btvSeries.find((x) => x.id === id);
     el.querySelectorAll("[data-btv-sedit]").forEach((b) => (b.onclick = () => btvSOpen(by(b.dataset.btvSedit))));
     el.querySelectorAll("[data-btv-svis]").forEach((b) => (b.onclick = async () => {

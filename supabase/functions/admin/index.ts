@@ -1891,7 +1891,20 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       if (sr.error) throw new Error(sr.error.message);
       const t = await admin.rpc("bingr_admin_bingrtv_totals");
       if (t.error && t.error.code !== "PGRST202") throw new Error(t.error.message);   // oud schema zonder de functie: totalen 0
-      return json(btvListView((data ?? []) as ItemDbRow[], btvTotals(t.error ? [] : t.data), (sr.data ?? []) as SeriesDbRow[]));
+      const view = btvListView((data ?? []) as ItemDbRow[], btvTotals(t.error ? [] : t.data), (sr.data ?? []) as SeriesDbRow[]);
+      // Build 229: korte ondertekende voorbeeldlinks (1 uur) voor de covers in het dashboard; zonder sleutel geen voorbeeld
+      const pkey = env("BINGRTV_KEY").trim();
+      if (pkey.length >= 32) {
+        const pexp = Math.floor(Date.now() / 1000) + 3600;
+        const prev = async (path: string | null | undefined) => (path ? await btvSignedUrl(pkey, path, pexp) : null);
+        const ip2 = new Map((data ?? []).map((r: { id: string; cover_path: string; poster_path: string | null }) => [r.id, r]));
+        const sp2 = new Map((sr.data ?? []).map((r: { id: string; cover_path: string; poster_path: string | null }) => [r.id, r]));
+        await Promise.all([
+          ...view.items.map(async (i: Record<string, unknown>) => { const r = ip2.get(String(i.id)); if (r) { i.coverView = await prev(r.cover_path); i.posterView = await prev(r.poster_path); } }),
+          ...view.series.map(async (i: Record<string, unknown>) => { const r = sp2.get(String(i.id)); if (r) { i.coverView = await prev(r.cover_path); i.posterView = await prev(r.poster_path); } }),
+        ]);
+      }
+      return json(view);
     }
     case "bingrtv_save": {
       const r = btvCleanSave(body);
