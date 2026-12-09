@@ -252,6 +252,14 @@
 //   bingrtv_stats       {token, days: 7|30|90|365|0 (= alles), standaard 30} -> {totals:{sessions, seconds, items, devices}, bySurface:[{surface: live|series,
 //                       sessions, seconds}], byPlatform:[…], byDevice:[{device, sessions, seconds}] (top 25), byItem:[{id, title, sessions, seconds, live,
 //                       series}], byDay:[{day: "YYYY-MM-DD" (Amsterdam), sessions, seconds}], truncated} (alleen aantallen; nooit account of IP)
+//   ---- Build 228: BingrTV-series met afleveringen (tabel bingrtv_series + kolommen series_id, season, episode, show_live, show_series in iptv-ios-appletv) ----
+//   bingrtv_list        antwoord nu {items:[{…, seriesId|null, season, episode, showLive, showSeries}], series:[{id, title, description, cover, poster|null, visible, sort, episodes, createdAt}]}
+//   bingrtv_save        extra {seriesId?: uuid|null (null = losse video), season? 1..99 (standaard 1), episode? 1..9999 (leeg = volgende vrije in dat seizoen, anders 1),
+//                       showLive? (standaard true), showSeries? (standaard true)}; extra fouten bad_series (ook onbekende serie), bad_season, bad_episode, bad_placement
+//                       (beide false). Bestaand id wijzigen = verplaatsen naar een serie of losmaken. Een losse video is altijd S1 E1.
+//   bingrtv_series_save {token, id?, title, description?, cover, poster?, visible, sort} -> {ok, id} | 400 bad_id|bad_title|bad_description|bad_visible|bad_sort|bad_cover|bad_poster | 404 not_found
+//   bingrtv_series_delete {token, id} -> {ok} | 404 not_found (de video's blijven los over)
+//   bingrtv_check       extra seriesCover / seriesPoster (video en cover mogen dan ontbreken); bingrtv_stats byItem extra seriesId / seriesTitle (null bij losse video's)
 //   releases_get        {token}           -> {releases:{apple:{live, beta}, android:{live, beta}, updatedAt}}
 //   releases_set        {token, releases:{apple:{live:{version, build, date?}|null, beta:{version, build, date?, label}|null},
 //                       android:{…}}} -> {ok, releases} | 400 {error:"bad_releases", field}  (app_settings.release_channels:
@@ -386,7 +394,7 @@ import {
 } from "./apple_revenue.ts";
 import { detailView as crashDetailView, listView as crashListView, parseCrashes } from "./crashes.ts";
 import { mailLogView, parseMailLog } from "./mail_log.ts";
-import { aggregateStats, cleanSave as btvCleanSave, fileCheck as btvFileCheck, isId as btvIsId, listView as btvListView, MAX_EVENT_ROWS, parseCheck as btvParseCheck, parseStats as btvParseStats, statsSince as btvStatsSince, totalsMap as btvTotals, type EventRow, type FileCheck, type ItemDbRow } from "./bingrtv.ts";
+import { aggregateStats, cleanSave as btvCleanSave, cleanSeriesSave as btvCleanSeriesSave, nextEpisode as btvNextEpisode, type SeriesDbRow, fileCheck as btvFileCheck, isId as btvIsId, listView as btvListView, MAX_EVENT_ROWS, parseCheck as btvParseCheck, parseStats as btvParseStats, statsSince as btvStatsSince, totalsMap as btvTotals, type EventRow, type FileCheck, type ItemDbRow } from "./bingrtv.ts";
 import { signedUrl as btvSignedUrl } from "../_shared/bingrtv.ts";
 import { buildPaymentsCheck, type FunnelRow, stripePaidFrom } from "./payments_check.ts";
 
@@ -1873,30 +1881,47 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
     }
     case "bingrtv_list": {
       const { data, error } = await admin.from("bingrtv_items")
-        .select("id,title,description,video_path,cover_path,video_hd_path,poster_path,visible,sort,created_at")
+        .select("id,title,description,video_path,cover_path,video_hd_path,poster_path,visible,sort,created_at,series_id,season,episode,show_live,show_series")
         .order("sort", { ascending: true }).order("created_at", { ascending: false }).limit(1000);
       if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
       if (error) throw new Error(error.message);
+      const sr = await admin.from("bingrtv_series").select("id,title,description,cover_path,poster_path,visible,sort,created_at")
+        .order("sort", { ascending: true }).order("created_at", { ascending: false }).limit(1000);
+      if (sr.error && (sr.error.code === "42P01" || sr.error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+      if (sr.error) throw new Error(sr.error.message);
       const t = await admin.rpc("bingr_admin_bingrtv_totals");
       if (t.error && t.error.code !== "PGRST202") throw new Error(t.error.message);   // oud schema zonder de functie: totalen 0
-      return json(btvListView((data ?? []) as ItemDbRow[], btvTotals(t.error ? [] : t.data)));
+      return json(btvListView((data ?? []) as ItemDbRow[], btvTotals(t.error ? [] : t.data), (sr.data ?? []) as SeriesDbRow[]));
     }
     case "bingrtv_save": {
       const r = btvCleanSave(body);
       if (!r.ok) return json({ error: r.error, ...(r.reason ? { reason: r.reason } : {}) }, 400);
-      const { id, ...v } = r.value;
+      const { id, episode, ...rest } = r.value;
+      if (r.value.series_id) {
+        const sx = await admin.from("bingrtv_series").select("id").eq("id", r.value.series_id).maybeSingle();
+        if (sx.error && (sx.error.code === "42P01" || sx.error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+        if (sx.error) throw new Error(sx.error.message);
+        if (!sx.data) return json({ error: "bad_series" }, 400);
+      }
+      let ep = episode ?? 1;
+      if (episode === null && r.value.series_id) {   // leeg = volgende vrije nummer in dat seizoen van die serie
+        const ex = await admin.from("bingrtv_items").select("id,series_id,season,episode").eq("series_id", r.value.series_id).eq("season", r.value.season).limit(10000);
+        if (ex.error) throw new Error(ex.error.message);
+        ep = btvNextEpisode((ex.data ?? []) as { id: string; series_id: string; season: number; episode: number }[], r.value.series_id, r.value.season, id);
+      }
+      const v = { ...rest, episode: ep };
       if (id) {
         const { data, error } = await admin.from("bingrtv_items").update({ ...v, updated_at: new Date().toISOString() }).eq("id", id).select("id");
         if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
         if (error) throw new Error(error.message);
         if (!data?.length) return json({ error: "not_found" }, 404);
-        await audit("bingrtv_save", ip, null, { id, created: false, visible: v.visible });
+        await audit("bingrtv_save", ip, null, { id, created: false, visible: v.visible, series: !!v.series_id });
         return json({ ok: true, id });
       }
       const { data, error } = await admin.from("bingrtv_items").insert(v).select("id").single();
       if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
       if (error) throw new Error(error.message);
-      await audit("bingrtv_save", ip, null, { id: data.id, created: true, visible: v.visible });
+      await audit("bingrtv_save", ip, null, { id: data.id, created: true, visible: v.visible, series: !!v.series_id });
       return json({ ok: true, id: data.id });
     }
     case "bingrtv_delete": {
@@ -1909,6 +1934,35 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       await audit("bingrtv_delete", ip, null, { id });
       return json({ ok: true });
     }
+    case "bingrtv_series_save": {
+      const r = btvCleanSeriesSave(body);
+      if (!r.ok) return json({ error: r.error, ...(r.reason ? { reason: r.reason } : {}) }, 400);
+      const { id, ...v } = r.value;
+      if (id) {
+        const { data, error } = await admin.from("bingrtv_series").update({ ...v, updated_at: new Date().toISOString() }).eq("id", id).select("id");
+        if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+        if (error) throw new Error(error.message);
+        if (!data?.length) return json({ error: "not_found" }, 404);
+        await audit("bingrtv_series_save", ip, null, { id, created: false, visible: v.visible });
+        return json({ ok: true, id });
+      }
+      const { data, error } = await admin.from("bingrtv_series").insert(v).select("id").single();
+      if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+      if (error) throw new Error(error.message);
+      await audit("bingrtv_series_save", ip, null, { id: data.id, created: true, visible: v.visible });
+      return json({ ok: true, id: data.id });
+    }
+    case "bingrtv_series_delete": {
+      if (!btvIsId(body.id)) return json({ error: "bad_id" }, 400);
+      const id = (body.id as string).toLowerCase();
+      // de video's blijven los over (series_id wordt null: on delete set null)
+      const { data, error } = await admin.from("bingrtv_series").delete().eq("id", id).select("id");
+      if (error && (error.code === "42P01" || error.code === "PGRST205")) return json({ error: "server_not_configured" }, 503);
+      if (error) throw new Error(error.message);
+      if (!data?.length) return json({ error: "not_found" }, 404);
+      await audit("bingrtv_series_delete", ip, null, { id });
+      return json({ ok: true });
+    }
     case "bingrtv_check": {
       const key = env("BINGRTV_KEY").trim();
       if (key.length < 32) return json({ error: "bingrtv_not_configured" }, 503);
@@ -1918,7 +1972,7 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
       const out: Record<string, FileCheck> = {};
       for (const [f, reason] of Object.entries(invalid)) out[f] = { status: "invalid", reason };
       await Promise.all(Object.entries(paths).map(async ([f, path]) => {
-        const kind = f === "cover" || f === "poster" ? "cover" : "video";
+        const kind = f === "cover" || f === "poster" || f === "seriesCover" || f === "seriesPoster" ? "cover" : "video";
         try {
           const r = await fetch(await btvSignedUrl(key, path, exp), { headers: { Range: "bytes=0-0" }, redirect: "manual", signal: AbortSignal.timeout(8000) });
           await r.body?.cancel();
@@ -1944,10 +1998,16 @@ async function authed(action: string, body: Record<string, unknown>, ip: string,
         if ((data?.length ?? 0) < 1000) break;
         if (rows.length >= MAX_EVENT_ROWS) { truncated = true; break; }
       }
-      const { data: items, error: ie } = await admin.from("bingrtv_items").select("id,title").limit(1000);
+      const { data: items, error: ie } = await admin.from("bingrtv_items").select("id,title,series_id").limit(1000);
       if (ie) throw new Error(ie.message);
-      const titles = Object.fromEntries(((items ?? []) as { id: string; title: string }[]).map((i) => [i.id, i.title]));
-      return json(aggregateStats(rows, titles, q.days, now, truncated));
+      const { data: srs, error: se } = await admin.from("bingrtv_series").select("id,title").limit(1000);
+      if (se && se.code !== "42P01" && se.code !== "PGRST205") throw new Error(se.message);
+      const stitle = Object.fromEntries(((srs ?? []) as { id: string; title: string }[]).map((x) => [x.id, x.title]));
+      const its = (items ?? []) as { id: string; title: string; series_id: string | null }[];
+      const titles = Object.fromEntries(its.map((i) => [i.id, i.title]));
+      const seriesOf: Record<string, { id: string; title: string }> = {};
+      for (const i of its) if (i.series_id && stitle[i.series_id] !== undefined) seriesOf[i.id] = { id: i.series_id, title: stitle[i.series_id] };
+      return json(aggregateStats(rows, titles, q.days, now, truncated, seriesOf));
     }
     case "releases_get": {
       const { data, error } = await admin.from("app_settings").select("value").eq("key", "release_channels").maybeSingle();
